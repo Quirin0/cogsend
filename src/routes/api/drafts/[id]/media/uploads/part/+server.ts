@@ -8,7 +8,7 @@ import { requireScope, requireUser } from '#lib/server/require.js';
  * One part of an upload, streamed straight into storage. The claim travels in
  * the query string because the body is the bytes.
  */
-export const PUT: RequestHandler = async ({ params, request, url, locals }) => {
+export const POST: RequestHandler = async ({ params, request, url, locals }) => {
 	try {
 		const user = requireUser(locals.user);
 		requireScope(locals, 'write');

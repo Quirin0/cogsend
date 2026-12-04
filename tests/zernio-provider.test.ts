@@ -37,17 +37,23 @@ describe('buildZernioPostBody', () => {
 				media: [
 					{ storageKey: 'k1', mime: 'image/png', alt: 'a cat' },
 					{ storageKey: 'k2', mime: 'image/gif' },
-					{ storageKey: 'k3', mime: 'video/mp4' }
+					{ storageKey: 'k3', mime: 'video/mp4', coverKey: 'cover/k3' }
 				]
 			},
-			mediaUrlFor
+			mediaUrlFor,
+			coverUrlFor: (key) => `https://media.example/cover/${key}`
 		});
 		expect(body).toEqual({
 			content: 'hello',
 			mediaItems: [
 				{ type: 'image', url: 'https://media.example/k1', mimeType: 'image/png', altText: 'a cat' },
 				{ type: 'gif', url: 'https://media.example/k2', mimeType: 'image/gif' },
-				{ type: 'video', url: 'https://media.example/k3', mimeType: 'video/mp4' }
+				{
+					type: 'video',
+					url: 'https://media.example/k3',
+					mimeType: 'video/mp4',
+					thumbnail: 'https://media.example/cover/k3'
+				}
 			],
 			platforms: [{ platform: 'twitter', accountId: 'acc-1' }],
 			publishNow: true

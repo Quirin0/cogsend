@@ -86,6 +86,7 @@ export async function buildZernioPostBody(opts: {
 	accountId: string;
 	content: NormalizedPost;
 	mediaUrlFor?: MediaUrlFor;
+	coverUrlFor?: (storageKey: string) => Promise<string> | string;
 }): Promise<Record<string, unknown>> {
 	const zernioPlatform = toZernioPlatform(opts.platform);
 	if (!zernioPlatform) throw new Error(`Zernio does not support ${platformName(opts.platform)}`);
@@ -94,7 +95,15 @@ export async function buildZernioPostBody(opts: {
 	const hasMedia = segments.some((s) => (s.media?.length ?? 0) > 0);
 	if (hasMedia && !opts.mediaUrlFor) throw new Error('Zernio posts need a media signer');
 	const items = async (media: MediaAttachment[] | undefined) =>
-		Promise.all((media ?? []).map((m) => mediaItemFor(m, opts.mediaUrlFor!, opts.platform)));
+		Promise.all(
+			(media ?? []).map(async (m) => {
+				const item = await mediaItemFor(m, opts.mediaUrlFor!, opts.platform);
+				if (item.type === 'video' && m.coverKey && opts.coverUrlFor) {
+					return { ...item, thumbnail: await opts.coverUrlFor(m.storageKey!) };
+				}
+				return item;
+			})
+		);
 	const target: Record<string, unknown> = { platform: zernioPlatform, accountId: opts.accountId };
 	const topicTag = opts.platform === 'threads' ? opts.content.options?.topicTag : undefined;
 
@@ -207,7 +216,8 @@ export function zernioProviderFor(
 					platform,
 					accountId,
 					content,
-					mediaUrlFor: publishOpts?.mediaUrlFor
+					mediaUrlFor: publishOpts?.mediaUrlFor,
+					coverUrlFor: publishOpts?.coverUrlFor
 				});
 				const requestId = zernioRequestId(publishOpts?.idempotencyKey?.(0) ?? crypto.randomUUID());
 				postId = await createOrAdopt({

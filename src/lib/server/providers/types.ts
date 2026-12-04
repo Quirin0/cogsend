@@ -433,6 +433,7 @@ export interface PlatformProvider {
 			/** A public URL for the stored object, or for the JPEG kept beside
 			 *  it (`jpeg`: an image's JPEG copy; `cover`: a video's cover). */
 			mediaUrlFor?: (storageKey: string, variant?: PublicMediaVariant) => Promise<string> | string;
+			coverUrlFor?: (storageKey: string) => Promise<string> | string;
 			checkpoint?: (state: PublishCheckpoint) => Promise<void> | void;
 			/** Videos are read through this; they are never in `media[].bytes`. */
 			mediaReader?: MediaReader;

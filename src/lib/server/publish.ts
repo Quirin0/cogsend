@@ -798,6 +798,8 @@ export async function publishTarget(
 					allowLocalHosts: isLocalAppUrl(env.APP_URL),
 					mediaUrlFor: (storageKey: string, variant?: PublicMediaVariant) =>
 						publicMediaUrlFor(env, storageKey, variant),
+					coverUrlFor: (storageKey: string) =>
+						publicMediaUrlFor(env, storageKey.replace(/^cover\//, ''), 'cover'),
 					mediaReader: mediaReaderFor(store),
 					callsLeft: () => options.budget?.remaining ?? Infinity,
 					timeLeft: () =>

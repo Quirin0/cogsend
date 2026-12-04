@@ -18,7 +18,7 @@ import {
 	POST as uploadPOST
 } from '../src/routes/api/drafts/[id]/media/uploads/+server';
 import { POST as completePOST } from '../src/routes/api/drafts/[id]/media/uploads/complete/+server';
-import { PUT as partPUT } from '../src/routes/api/drafts/[id]/media/uploads/part/+server';
+import { POST as partPOST } from '../src/routes/api/drafts/[id]/media/uploads/part/+server';
 import { GET as mediaGET } from '../src/routes/api/media/[key]/+server';
 import { buildMp4 } from './mp4-fixture';
 
@@ -214,7 +214,7 @@ describe('video uploads', () => {
 			n: String(n)
 		});
 		const url = new URL(`http://localhost/x?${q}`);
-		const res = (await partPUT({
+		const res = (await partPOST({
 			params: { id: draftId },
 			url,
 			request: new Request(url, {
@@ -422,7 +422,7 @@ describe('video uploads', () => {
 			return coverPUT({
 				params: { id: draftId },
 				url,
-				request: new Request(url, { method: 'PUT', body: bytes }),
+				request: new Request(url, { method: 'POST', body: bytes }),
 				locals: locals()
 			} as never) as Promise<Response>;
 		};

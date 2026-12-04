@@ -55,7 +55,7 @@ async function sendPart(
 		let res: Response | null = null;
 		try {
 			res = await fetch(`/api/drafts/${draftId}/media/uploads/part?${query}`, {
-				method: 'PUT',
+				method: 'POST',
 				body,
 				signal
 			});
