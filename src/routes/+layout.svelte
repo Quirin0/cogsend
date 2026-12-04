@@ -5,6 +5,8 @@
 	import {
 		Settings,
 		LogOut,
+		Moon,
+		Sun,
 		ChevronDown,
 		BookOpenText,
 		PenLine,
@@ -40,6 +42,13 @@
 
 	let showWorkspaceDropdown = $state(false);
 	let showProfileDropdown = $state(false);
+	let darkMode = $state(false);
+
+	function setDarkMode(enabled: boolean) {
+		darkMode = enabled;
+		localStorage.setItem('cogsend-theme', enabled ? 'dark' : 'light');
+		document.documentElement.dataset.theme = enabled ? 'dark' : 'light';
+	}
 
 	const userEmail: string | null = $derived(data.user?.email ?? null);
 	const displayName: string | null = $derived(data.displayName ?? null);
@@ -68,6 +77,11 @@
 		event.preventDefault();
 		composeSession.startNew();
 	}
+
+	onMount(() => {
+		darkMode = localStorage.getItem('cogsend-theme') === 'dark';
+		document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
+	});
 
 	// Insights counts days in the account's zone, and nothing else knows it: the
 	// browser does. Recorded in the background whenever the two disagree, so a
@@ -382,6 +396,15 @@
 							</div>
 
 							<div class="mt-1 p-1">
+								<button
+									type="button"
+									class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-bold text-stone-600 transition-colors hover:bg-stone-50 hover:text-stone-900"
+									onclick={() => setDarkMode(!darkMode)}
+									role="menuitem"
+									aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+								>
+									{#if darkMode}<Sun class="h-4 w-4 text-stone-500" />Light mode{:else}<Moon class="h-4 w-4 text-stone-500" />Dark mode{/if}
+								</button>
 								{#if updateNotice.tag}
 									<a
 										href="/settings/instance"
