@@ -11,7 +11,7 @@ import { bindOAuthState } from '#lib/server/oauth-state.js';
 import { requireSession } from '#lib/server/require.js';
 import { connectUrl } from '#lib/server/zernio.js';
 import {
-	resolveZernioKey,
+	storedZernioKeys,
 	zernioCallbackUrl,
 	zernioKeyProblem
 } from '#lib/server/zernio-import.js';
@@ -21,6 +21,7 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		const user = requireSession(locals.user, locals.authMethod);
 		const body = (await request.json().catch(() => ({}))) as {
 			apiKey?: unknown;
+			integrationId?: unknown;
 			profileId?: unknown;
 			platform?: unknown;
 		};
@@ -36,12 +37,11 @@ export const POST: RequestHandler = async ({ request, locals, cookies }) => {
 		}
 		const profileId = typeof body.profileId === 'string' ? body.profileId.trim() : '';
 		if (!profileId) return fail('Pick the Zernio profile to connect the account to');
-		const apiKey = await resolveZernioKey({
-			db: locals.db,
-			env: locals.env,
-			userId: user.id,
-			apiKey: body.apiKey
-		});
+		const keys = await storedZernioKeys({ db: locals.db, env: locals.env, userId: user.id });
+		const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim()
+			? body.apiKey.trim()
+			: keys.find((key) => `z_${key.slice(-6)}` === body.integrationId) ?? '';
+		if (!apiKey) return fail('Choose a Zernio integration or enter an API key');
 
 		const pendingId = randomHex(16);
 		const sessionId = cookies.get(SESSION_COOKIE) ?? `machine:${user.id}`;

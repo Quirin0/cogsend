@@ -149,6 +149,8 @@
 	const buttonInstall = data.install === 'button';
 	let connectCloseBtn: HTMLButtonElement | null = $state(null);
 	let zernioApiKey = $state('');
+	let zernioIntegrations = $state<Array<{ id: string; label: string }>>([]);
+	let zernioIntegrationId = $state('');
 	let zernioProfiles = $state<Array<{ id: string; name: string }>>([]);
 	let zernioAccounts = $state<ZernioAccount[] | null>(null);
 	let zernioSelected = $state<string[]>([]);
@@ -313,12 +315,14 @@
 			const res = await fetch('/api/connections/zernio/accounts', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(zernioApiKey ? { apiKey: zernioApiKey } : {})
+				body: JSON.stringify(zernioApiKey ? { apiKey: zernioApiKey } : zernioIntegrationId ? { integrationId: zernioIntegrationId } : {})
 			});
 			const payload = await res.json().catch(() => ({}));
 			if (!res.ok) throw new Error(payload.error || 'Could not reach Zernio');
 			zernioProfiles = payload.profiles ?? [];
 			zernioAccounts = payload.accounts ?? [];
+			zernioIntegrations = payload.integrations ?? [];
+			if (!zernioIntegrationId) zernioIntegrationId = zernioIntegrations[0]?.id ?? '';
 			zernioHasStoredKey = payload.hasStoredKey === true || Boolean(zernioApiKey);
 			zernioSelected = (zernioAccounts ?? []).filter((a) => !a.imported).map((a) => a.id);
 			if (!zernioConnectProfile) zernioConnectProfile = zernioProfiles[0]?.id ?? '';
@@ -337,12 +341,17 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					...(zernioApiKey ? { apiKey: zernioApiKey } : {}),
+					...(zernioApiKey ? { apiKey: zernioApiKey } : zernioIntegrationId ? { integrationId: zernioIntegrationId } : {}),
 					accountIds: zernioSelected
 				})
 			});
 			const payload = await res.json().catch(() => ({}));
 			if (!res.ok) throw new Error(payload.error || 'Could not import');
+			if (zernioApiKey) {
+				const newId = `z_${zernioApiKey.slice(-6)}`;
+				zernioIntegrationId = newId;
+				zernioIntegrations = [...zernioIntegrations.filter((item) => item.id !== newId), { id: newId, label: `Zernio ••••${zernioApiKey.slice(-6)}` }];
+			}
 			const n = (payload.connections ?? []).length;
 			msg = `Imported ${n} account${n === 1 ? '' : 's'} from Zernio`;
 			zernioApiKey = '';
@@ -363,7 +372,7 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					...(zernioApiKey ? { apiKey: zernioApiKey } : {}),
+					...(zernioApiKey ? { apiKey: zernioApiKey } : zernioIntegrationId ? { integrationId: zernioIntegrationId } : {}),
 					platform,
 					profileId
 				})
@@ -1341,6 +1350,20 @@
 							class="underline">About Zernio</a
 						>
 					</p>
+					<div class="flex gap-2">
+						{#if zernioIntegrations.length}
+							<select aria-label="Zernio integration" bind:value={zernioIntegrationId} class="min-w-0 flex-1 rounded-xl border border-stone-200/80 bg-white px-3 py-2 text-sm font-bold text-stone-900">
+								{#each zernioIntegrations as integration (integration.id)}<option value={integration.id}>{integration.label}</option>{/each}
+							</select>
+						{/if}
+						<button type="button" class="rounded-xl border border-stone-200/80 px-3 py-2 text-xs font-bold" onclick={() => { zernioApiKey = ''; zernioIntegrationId = ''; zernioAccounts = null; }}>Add integration</button>
+						{#if zernioIntegrationId}
+							<button type="button" class="rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-700" onclick={async () => {
+								const res = await fetch('/api/connections/zernio/integrations', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyHint: zernioIntegrationId }) });
+								if (res.ok) { zernioIntegrations = zernioIntegrations.filter((item) => item.id !== zernioIntegrationId); zernioIntegrationId = zernioIntegrations[0]?.id ?? ''; zernioAccounts = null; }
+							}}>Remove selected</button>
+						{/if}
+					</div>
 					<form onsubmit={loadZernioAccounts} class="space-y-3">
 						<input
 							type="password"

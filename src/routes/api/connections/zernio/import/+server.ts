@@ -4,7 +4,7 @@ import { requireSession } from '#lib/server/require.js';
 import { serializeConnection } from '#lib/server/serialize.js';
 import { listAccounts } from '#lib/server/zernio.js';
 import {
-	resolveZernioKey,
+	storedZernioKeys,
 	toImportable,
 	upsertZernioConnection,
 	zernioKeyProblem
@@ -15,18 +15,18 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const user = requireSession(locals.user, locals.authMethod);
 		const body = (await request.json().catch(() => ({}))) as {
 			apiKey?: unknown;
+			integrationId?: unknown;
 			accountIds?: unknown;
 		};
 		const ids = Array.isArray(body.accountIds)
 			? body.accountIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
 			: [];
 		if (!ids.length) return fail('Pick at least one account to import');
-		const apiKey = await resolveZernioKey({
-			db: locals.db,
-			env: locals.env,
-			userId: user.id,
-			apiKey: body.apiKey
-		});
+		const keys = await storedZernioKeys({ db: locals.db, env: locals.env, userId: user.id });
+		const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim()
+			? body.apiKey.trim()
+			: keys.find((key) => `z_${key.slice(-6)}` === body.integrationId) ?? '';
+		if (!apiKey) return fail('Choose a Zernio integration or enter an API key');
 		// Fetched again rather than trusted from the browser: the row stores
 		// what Zernio says the account is.
 		const accounts = await listAccounts({ apiKey });

@@ -48,14 +48,14 @@ describe('buildZernioPostBody', () => {
 			mediaItems: [
 				{ type: 'image', url: 'https://media.example/k1', mimeType: 'image/png', altText: 'a cat' },
 				{ type: 'gif', url: 'https://media.example/k2', mimeType: 'image/gif' },
+				{ type: 'video', url: 'https://media.example/k3', mimeType: 'video/mp4' }
+			],
+			platforms: [
 				{
-					type: 'video',
-					url: 'https://media.example/k3',
-					mimeType: 'video/mp4',
-					thumbnail: 'https://media.example/cover/k3'
+					platform: 'twitter',
+					accountId: 'acc-1'
 				}
 			],
-			platforms: [{ platform: 'twitter', accountId: 'acc-1' }],
 			publishNow: true
 		});
 	});

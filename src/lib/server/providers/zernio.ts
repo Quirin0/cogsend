@@ -99,7 +99,7 @@ export async function buildZernioPostBody(opts: {
 			(media ?? []).map(async (m) => {
 				const item = await mediaItemFor(m, opts.mediaUrlFor!, opts.platform);
 				if (item.type === 'video' && m.coverKey && opts.coverUrlFor) {
-					return { ...item, thumbnail: await opts.coverUrlFor(m.storageKey!) };
+					return item;
 				}
 				return item;
 			})
@@ -114,11 +114,27 @@ export async function buildZernioPostBody(opts: {
 			.map((s) => s.text || '')
 			.filter(Boolean)
 			.join('\n\n');
-		const mediaItems = await items(segments.flatMap((s) => s.media ?? []));
+		const segmentMedia = segments.flatMap((s) => s.media ?? []);
+		const mediaItems = await items(segmentMedia);
+		const instagramVideo =
+			opts.platform === 'instagram'
+				? segmentMedia.find((media) => media.mime.toLowerCase().startsWith('video/') && media.coverKey)
+				: undefined;
+		const platformSpecificData = {
+			...(topicTag ? { topic_tag: topicTag } : {}),
+			...(instagramVideo?.storageKey && opts.coverUrlFor
+				? { instagramThumbnail: await opts.coverUrlFor(instagramVideo.storageKey) }
+				: {}),
+			...(instagramVideo?.video?.durationMs
+				? { thumbOffset: Math.min(1000, Math.floor(instagramVideo.video.durationMs / 2)) }
+				: {})
+		};
 		return {
 			content: text,
 			...(mediaItems.length ? { mediaItems } : {}),
-			platforms: [topicTag ? { ...target, platformSpecificData: { topic_tag: topicTag } } : target],
+			platforms: [
+				Object.keys(platformSpecificData).length ? { ...target, platformSpecificData } : target
+			],
 			publishNow: true
 		};
 	}

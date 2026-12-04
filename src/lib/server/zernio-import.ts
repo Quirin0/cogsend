@@ -30,10 +30,7 @@ function handleOf(account: ZernioAccount): string | null {
 	return handle || null;
 }
 
-export function toImportable(
-	account: ZernioAccount,
-	importedIds: Set<string>
-): ImportableAccount | null {
+export function toImportable(account: ZernioAccount, importedIds: Set<string>): ImportableAccount | null {
 	const platform = fromZernioPlatform(account.platform);
 	if (!platform || account.enabled === false) return null;
 	const handle = handleOf(account);
@@ -58,33 +55,24 @@ export async function zernioConnectionRows(opts: { db: AppDb; userId: string }) 
 	return rows.filter((row) => isZernioConnection(row.metaJson));
 }
 
-/** The key on the most recently touched Zernio row, so it is pasted once. */
-export async function storedZernioKey(opts: {
-	db: AppDb;
-	env: AppEnv;
-	userId: string;
-}): Promise<string | null> {
+export async function storedZernioKeys(opts: { db: AppDb; env: AppEnv; userId: string }) {
+	const keys = new Map<string, string>();
 	for (const row of await zernioConnectionRows(opts)) {
 		if (!row.credentialsEncrypted) continue;
 		try {
-			const creds = await decryptJson<ConnectionCredentials>(
-				row.credentialsEncrypted,
-				opts.env.APP_ENCRYPTION_KEY
-			);
-			if (creds.zernioApiKey) return creds.zernioApiKey;
-		} catch {
-			// A row encrypted under an older key is not a reason to fail the
-			// dialog; the next row may still carry a usable one.
-		}
+			const creds = await decryptJson<ConnectionCredentials>(row.credentialsEncrypted, opts.env.APP_ENCRYPTION_KEY);
+			if (creds.zernioApiKey) keys.set(creds.zernioApiKey, creds.zernioApiKey);
+		} catch { /* An unreadable old connection must not hide other saved integrations. */ }
 	}
-	return null;
+	return [...keys.keys()];
+}
+
+export async function storedZernioKey(opts: { db: AppDb; env: AppEnv; userId: string }): Promise<string | null> {
+	return (await storedZernioKeys(opts))[0] ?? null;
 }
 
 export async function resolveZernioKey(opts: {
-	db: AppDb;
-	env: AppEnv;
-	userId: string;
-	apiKey?: unknown;
+	db: AppDb; env: AppEnv; userId: string; apiKey?: unknown;
 }): Promise<string> {
 	const given = typeof opts.apiKey === 'string' ? opts.apiKey.trim() : '';
 	if (given) return given;
@@ -94,72 +82,40 @@ export async function resolveZernioKey(opts: {
 }
 
 export async function upsertZernioConnection(opts: {
-	db: AppDb;
-	env: AppEnv;
-	userId: string;
-	apiKey: string;
-	account: ZernioAccount;
+	db: AppDb; env: AppEnv; userId: string; apiKey: string; account: ZernioAccount;
 }) {
 	const { db, env, userId, apiKey, account } = opts;
 	const platform = fromZernioPlatform(account.platform);
-	if (!platform) {
-		throw Object.assign(new Error(`Unsupported platform ${account.platform}`), { status: 400 });
-	}
+	if (!platform) throw Object.assign(new Error(`Unsupported platform ${account.platform}`), { status: 400 });
 	const handle = handleOf(account);
-	const now = new Date();
 	const data = {
 		displayName: account.displayName?.trim() || handle,
 		handle,
 		avatarUrl: account.profilePicture || null,
-		credentialsEncrypted: await encryptJson(
-			{ zernioApiKey: apiKey, zernioAccountId: account._id },
-			env.APP_ENCRYPTION_KEY
-		),
-		metaJson: JSON.stringify({
-			provider: 'zernio',
-			zernioAccountId: account._id,
-			zernioProfileId: zernioProfileId(account)
-		}),
+		credentialsEncrypted: await encryptJson({ zernioApiKey: apiKey, zernioAccountId: account._id }, env.APP_ENCRYPTION_KEY),
+		metaJson: JSON.stringify({ provider: 'zernio', zernioAccountId: account._id, zernioProfileId: zernioProfileId(account) }),
 		status: isZernioAccountDead(account) ? 'expired' : 'active',
-		updatedAt: now
+		updatedAt: new Date()
 	};
-	// Only rows that are already Zernio-backed are candidates, matched on the
-	// Zernio account id alone: a direct connection to the same handle is a
-	// different credential and must never be overwritten by an import.
-	const existing = (
-		await db
-			.select()
-			.from(connections)
-			.where(and(eq(connections.userId, userId), eq(connections.platform, platform)))
-	).find(
-		(row) =>
-			isZernioConnection(row.metaJson) &&
-			parseJson<{ zernioAccountId?: string }>(row.metaJson, {}).zernioAccountId === account._id
-	);
-	if (existing) {
-		return (
-			await db.update(connections).set(data).where(eq(connections.id, existing.id)).returning()
-		)[0];
+	// Distinct API keys can own accounts with the same upstream id; update only
+	// the row bound to this exact credential rather than swapping another integration.
+	const candidates = (await db.select().from(connections).where(and(eq(connections.userId, userId), eq(connections.platform, platform))))
+		.filter((row) => isZernioConnection(row.metaJson) && parseJson<{ zernioAccountId?: string }>(row.metaJson, {}).zernioAccountId === account._id);
+	let existing;
+	for (const row of candidates) {
+		if (!row.credentialsEncrypted) continue;
+		const prior = await decryptJson<ConnectionCredentials>(row.credentialsEncrypted, env.APP_ENCRYPTION_KEY).catch(() => null);
+		if (prior?.zernioApiKey === apiKey) { existing = row; break; }
 	}
-	return (
-		await db
-			.insert(connections)
-			.values({ id: newId(), userId, platform, ...data, createdAt: now })
-			.returning()
-	)[0];
+	if (existing) return (await db.update(connections).set(data).where(eq(connections.id, existing.id)).returning())[0];
+	return (await db.insert(connections).values({ id: newId(), userId, platform, ...data, createdAt: new Date() }).returning())[0];
 }
 
-/**
- * A key the dialog can act on gets a sentence, not a status code: `humanizeError`
- * reads "401" as a dead account and "403" as a refused post, which is the wrong
- * advice for someone pasting a key.
- */
+
 export function zernioKeyProblem(err: unknown): Response | null {
 	if (!(err instanceof ProviderError)) return null;
 	if (err.code === 'auth') return fail('Zernio rejected this API key', 400);
-	if (err.status === 403) {
-		return fail(`This Zernio API key cannot be used here: ${zernioApiMessage(err)}`, 400);
-	}
+	if (err.status === 403) return fail(`This Zernio API key cannot be used here: ${zernioApiMessage(err)}`, 400);
 	return null;
 }
 
