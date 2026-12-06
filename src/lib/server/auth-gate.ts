@@ -233,8 +233,7 @@ export async function reservePasswordAttempt(
 	const own = await reserveAuthGateAttempt(db, env, userId, 'password', { scope });
 	if (skipGlobal) return own;
 	if (!knownEmail) {
-		// Timing sink only: an unknown email never locks or throws on the
-		// account-wide counter (see recordPasswordFailure).
+		// Keep unknown addresses on a synthetic bucket without locking a real account.
 		await recordAuthGateFailure(db, env, userId, 'password-all', {
 			max: PASSWORD_GATE_GLOBAL_MAX,
 			scope: 'unknown-email'

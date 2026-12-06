@@ -40,6 +40,7 @@ describe('which paths are rate limited', () => {
 	it('covers exactly the endpoints that take a secret', () => {
 		expect(RATE_LIMITED_PATHS).toEqual([
 			'/api/auth/login',
+			'/api/auth/register',
 			'/api/auth/claim',
 			'/api/auth/totp/verify',
 			'/api/update/unlock',

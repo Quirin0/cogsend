@@ -216,7 +216,33 @@
 			<p class="mt-4 text-center text-xs font-medium text-stone-500">
 				Deployed from a terminal? <code>npm run setup</code> creates the account too.
 			</p>
-		{:else}
+		{:else if registration || !login}
+			<form
+				onsubmit={async (e) => {
+					e.preventDefault();
+					const mismatch = claimPasswordProblem(password, confirmPassword, showPassword);
+					if (mismatch) { error = mismatch; return; }
+					loading = true;
+					error = null;
+					try {
+						const res = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+						const result = (await res.json()) as { error?: string; needEnroll?: boolean };
+						if (!res.ok) throw new Error(result.error || 'Could not create the account');
+						await goto(result.needEnroll ? '/login/setup-2fa' : '/compose');
+					} catch (err) { error = err instanceof Error ? err.message : 'Could not create the account'; }
+					finally { loading = false; }
+				}}
+				class="space-y-4 rounded-[2rem] border border-stone-200/80 bg-white p-6 shadow-[0_8px_30px_-12px_rgb(28_25_23/0.06)]"
+			>
+				<h2 class="text-sm font-bold text-stone-900">Create your account</h2>
+				<label class="block text-sm"><span class="text-[11px] font-bold tracking-widest text-stone-500 uppercase">Email</span><input type="email" autocomplete="username" bind:value={email} class="mt-1.5 w-full rounded-xl border border-stone-200/80 bg-stone-50 px-4 py-2.5 text-sm font-bold text-stone-900" required /></label>
+				<label class="block text-sm"><span class="text-[11px] font-bold tracking-widest text-stone-500 uppercase">Password</span><input type="password" autocomplete="new-password" minlength="8" bind:value={password} class="mt-1.5 w-full rounded-xl border border-stone-200/80 bg-stone-50 px-4 py-2.5 text-sm font-bold text-stone-900" required /></label>
+				<label class="block text-sm"><span class="text-[11px] font-bold tracking-widest text-stone-500 uppercase">Confirm password</span><input type="password" autocomplete="new-password" bind:value={confirmPassword} class="mt-1.5 w-full rounded-xl border border-stone-200/80 bg-stone-50 px-4 py-2.5 text-sm font-bold text-stone-900" required /></label>
+				{#if error}<p class="text-sm font-bold text-red-600" role="alert">{error}</p>{/if}
+				<button type="submit" disabled={loading} class="w-full rounded-full bg-stone-900 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Creating…' : 'Create account'}</button>
+			</form>
+			<p class="mt-4 text-center text-xs font-medium text-stone-500"><a href="/login?mode=login" class="underline">Already have an account? Sign in</a></p>
+		{:else if login}
 			<form
 				onsubmit={onSubmit}
 				class="space-y-4 rounded-[2rem] border border-stone-200/80 bg-white p-6 shadow-[0_8px_30px_-12px_rgb(28_25_23/0.06)]"

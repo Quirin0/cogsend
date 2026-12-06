@@ -1377,7 +1377,7 @@
 							autocomplete="off"
 						/>
 						<p class="text-[11px] font-medium text-stone-500">
-							Create one at <a
+							Each Zernio API key is a separate integration. Add multiple keys to connect accounts from different Zernio workspaces, then choose the integration above. Create a key at <a
 								href={ZERNIO_API_KEYS_URL}
 								target="_blank"
 								rel="noreferrer"

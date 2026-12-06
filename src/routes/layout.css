@@ -42,6 +42,7 @@
 :root[data-theme='dark'] .hover\\:bg-stone-50:hover { background-color: #27272a; }
 :root[data-theme='dark'] .hover\\:text-stone-900:hover { color: #fafafa; }
 :root[data-theme='dark'] .from-stone-50 { --tw-gradient-from: #09090b var(--tw-gradient-from-position); --tw-gradient-to: rgb(9 9 11 / 0) var(--tw-gradient-to-position); }
+:root[data-theme='dark'] .navbar-scrim { background-image: linear-gradient(to bottom, #09090b 40%, rgb(9 9 11 / 0.8), transparent); }
 
 
 html,

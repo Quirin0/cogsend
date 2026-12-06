@@ -187,7 +187,7 @@
 		>
 			<!-- Page content scrolls under the floating pills; this scrim keeps it legible. -->
 			<div
-				class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-28 bg-gradient-to-b from-stone-50 from-40% via-stone-50/80 to-transparent"
+				class="navbar-scrim pointer-events-none absolute inset-x-0 top-0 -z-10 h-28 bg-gradient-to-b from-stone-50 from-40% via-stone-50/80 to-transparent"
 				aria-hidden="true"
 			></div>
 			<!-- landmark for AT: header is banner, nav gives primary pages -->

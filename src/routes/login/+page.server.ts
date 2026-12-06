@@ -2,11 +2,9 @@ import { redirect } from '@sveltejs/kit';
 import { isFullyVerified, needsSetup, needsTotpEnroll } from '#lib/server/auth.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	// No account yet: the page offers the claim form, which only someone holding
-	// APP_ENCRYPTION_KEY can complete (see api/auth/claim).
-	if (await needsSetup(locals.db)) return { notConfigured: true };
-	if (isFullyVerified(locals.user)) redirect(303, '/');
-	if (needsTotpEnroll(locals.user)) redirect(303, '/login/setup-2fa');
-	return {};
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const notConfigured = await needsSetup(locals.db);
+	if (!notConfigured && isFullyVerified(locals.user)) redirect(303, '/');
+	if (!notConfigured && needsTotpEnroll(locals.user)) redirect(303, '/login/setup-2fa');
+	return { notConfigured, registration: !notConfigured && url.searchParams.get('mode') !== 'login', login: !notConfigured && url.searchParams.get('mode') === 'login' };
 };

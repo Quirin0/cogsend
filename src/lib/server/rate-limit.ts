@@ -24,6 +24,7 @@ export type RateLimiter = {
  *  bearer-guarded. */
 export const RATE_LIMITED_PATHS = [
 	'/api/auth/login',
+	'/api/auth/register',
 	'/api/auth/claim',
 	'/api/auth/totp/verify',
 	'/api/update/unlock',
