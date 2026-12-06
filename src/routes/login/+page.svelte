@@ -216,7 +216,7 @@
 			<p class="mt-4 text-center text-xs font-medium text-stone-500">
 				Deployed from a terminal? <code>npm run setup</code> creates the account too.
 			</p>
-		{:else if registration || !login}
+		{:else if data.registration || !data.login}
 			<form
 				onsubmit={async (e) => {
 					e.preventDefault();
@@ -242,7 +242,7 @@
 				<button type="submit" disabled={loading} class="w-full rounded-full bg-stone-900 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading ? 'Creating…' : 'Create account'}</button>
 			</form>
 			<p class="mt-4 text-center text-xs font-medium text-stone-500"><a href="/login?mode=login" class="underline">Already have an account? Sign in</a></p>
-		{:else if login}
+		{:else if data.login}
 			<form
 				onsubmit={onSubmit}
 				class="space-y-4 rounded-[2rem] border border-stone-200/80 bg-white p-6 shadow-[0_8px_30px_-12px_rgb(28_25_23/0.06)]"
