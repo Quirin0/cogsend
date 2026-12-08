@@ -127,15 +127,48 @@ export async function prepareVideo(
 		});
 		throwIfAborted(signal);
 		if (!conversion.isValid) throw new VideoPrepareError(CANNOT_CONVERT);
-		conversion.onProgress = (fraction) => opts.onProgress('converting', fraction);
+		let lastProgressAt = Date.now();
+		conversion.onProgress = (fraction) => {
+			if (signal.aborted) return;
+			lastProgressAt = Date.now();
+			opts.onProgress('converting', Math.max(0, Math.min(0.99, fraction)));
+		};
+		let conversionTimer: ReturnType<typeof setInterval> | undefined;
+		let timeoutReject: ((reason: Error) => void) | undefined;
+		const timeout = new Promise<never>((_, reject) => {
+			timeoutReject = reject;
+		});
+		const abortConversion = () => timeoutReject?.(new DOMException('Cancelled', 'AbortError'));
+		conversionTimer = setInterval(() => {
+			if (Date.now() - lastProgressAt < 60_000) return;
+			timeoutReject?.(
+				new VideoPrepareError(
+					'Video conversion stopped responding on this device. Export it as MP4 (H.264) and try again.'
+				)
+			);
+		}, 10_000);
+		signal.addEventListener('abort', abortConversion, { once: true });
+		if (signal.aborted) abortConversion();
+
 		try {
-			await conversion.execute();
+			const execution = conversion.execute();
+			void execution.catch(() => {});
+			await Promise.race([execution, timeout]);
 		} catch (err) {
+			if (signal.aborted) throw err;
+			if (err instanceof VideoPrepareError) {
+				await conversion.cancel().catch(() => {});
+				throw err;
+			}
 			throw new VideoPrepareError(
 				err instanceof Error && err.message ? `${CANNOT_CONVERT} (${err.message})` : CANNOT_CONVERT
 			);
+		} finally {
+			signal.removeEventListener('abort', abortConversion);
+			if (conversionTimer) clearInterval(conversionTimer);
 		}
 		throwIfAborted(signal);
+		opts.onProgress('converting', 1);
 		const buffer = output.target.buffer;
 		if (!buffer) throw new VideoPrepareError(CANNOT_CONVERT);
 		const prepared = new Blob([buffer], { type: 'video/mp4' });

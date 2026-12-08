@@ -2445,7 +2445,10 @@
 		try {
 			const prepared = await prepareVideo(file, {
 				signal,
-				onProgress: (phase, fraction) => updateVideoJob(job.id, { phase, progress: fraction })
+				onProgress: (phase, fraction) => {
+					if (signal.aborted) return;
+					updateVideoJob(job.id, { phase, progress: fraction });
+				}
 			});
 			if (prepared.file.size > MAX_VIDEO_BYTES) {
 				throw new Error(
