@@ -27,12 +27,14 @@
 	let {
 		card,
 		busy = false,
+		imageLimit = MAX_IMAGES_PER_SEGMENT,
 		onAttach,
 		onClose
 	}: {
 		/** What the card being added to already holds. */
 		card: { images: number; video: boolean; room: number };
 		busy?: boolean;
+		imageLimit?: number;
 		onAttach: (files: LibraryFile[]) => void;
 		onClose: () => void;
 	} = $props();
@@ -112,7 +114,7 @@
 		if (pickedVideo) return 'A video goes on its own';
 		if (picked.length >= card.room) {
 			return card.room > 0
-				? `A post takes at most ${MAX_IMAGES_PER_SEGMENT} images`
+				? `A post takes at most ${imageLimit} images`
 				: 'This post is full';
 		}
 		return null;
@@ -127,7 +129,7 @@
 		card.video
 			? 'This post has a video, which goes on its own.'
 			: card.room === 0
-				? `This post already has ${MAX_IMAGES_PER_SEGMENT} images. Remove one to attach another.`
+				? `This post already has ${imageLimit} images. Remove one to attach another.`
 				: null
 	);
 

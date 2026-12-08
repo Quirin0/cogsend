@@ -1,13 +1,12 @@
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import {
-	canAttachMoreImages,
 	MAX_IMAGES_PER_SEGMENT,
 	validateImageUpload,
 	videoMixProblem
 } from '#lib/domain/media-limits.js';
 import { first, newId } from '#lib/server/db/client.js';
-import { draftMedia } from '#lib/server/db/schema.js';
+import { connections, draftMedia } from '#lib/server/db/schema.js';
 import {
 	cleanAltText,
 	keysUsedOnlyBy,
@@ -41,6 +40,25 @@ import { serializeMedia } from '#lib/server/serialize.js';
 // POST /api/drafts/:id/media/uploads.
 const MAX_UPLOAD_BYTES = 40_000_000;
 const MAX_FORM_VIDEO_BYTES = 32_000_000;
+
+async function segmentHasInstagram(
+	locals: App.Locals,
+	draft: { selectedConnectionIds?: string | null },
+	userId: string
+): Promise<boolean> {
+	let selected: unknown;
+	try {
+		selected = JSON.parse(draft.selectedConnectionIds ?? '[]');
+	} catch {
+		return false;
+	}
+	if (!Array.isArray(selected) || selected.length === 0) return false;
+	const rows = await locals.db
+		.select({ platform: connections.platform })
+		.from(connections)
+		.where(and(inArray(connections.id, selected.map(String)), eq(connections.userId, userId)));
+	return rows.some((row) => row.platform === 'instagram');
+}
 
 async function readCappedFormData(request: Request, maxBytes: number): Promise<FormData> {
 	const declared = request.headers.get('content-length');
@@ -114,7 +132,8 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			.select()
 			.from(draftMedia)
 			.where(eq(draftMedia.draftId, params.id));
-		const existingOnSegment = existing.filter((m) => (m.segmentIndex ?? 0) === segmentIndex).length;
+		const onSegment = existing.filter((m) => (m.segmentIndex ?? 0) === segmentIndex);
+		const existingOnSegment = onSegment.length;
 
 		const files: File[] = [];
 		// `preview-<n>` is the composer's smaller copy of the n-th file entry,
@@ -166,19 +185,22 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 		if (await overUserFileCap(locals.db, user.id, files.length)) {
 			return fail(`Max ${MAX_FILES_PER_USER} files per account`, 413);
 		}
-		const remaining = MAX_IMAGES_PER_SEGMENT - existingOnSegment;
-		if (remaining <= 0) return fail(`Max ${MAX_IMAGES_PER_SEGMENT} images per post`);
-		if (files.length > remaining) {
-			return fail(
-				`Only ${remaining} more image(s) allowed on this post (max ${MAX_IMAGES_PER_SEGMENT})`
-			);
-		}
 		const isVideoFile = (f: File) => (f.type || '').toLowerCase().startsWith('video/');
 		const isVideoRow = (m: { mime: string | null }) =>
 			(m.mime || '').toLowerCase().startsWith('video/');
 		const newVideos = files.filter(isVideoFile).length;
 		const newImages = files.length - newVideos;
 		const onSegment = existing.filter((m) => (m.segmentIndex ?? 0) === segmentIndex);
+		const onSegmentVideos = onSegment.filter(isVideoRow).length;
+		const onSegmentImages = existingOnSegment - onSegmentVideos;
+		const selectedInstagram = await segmentHasInstagram(locals, draft, user.id);
+		const imageLimit = selectedInstagram ? 10 : MAX_IMAGES_PER_SEGMENT;
+		const remaining = imageLimit - onSegmentImages;
+		if (newVideos === 0 && (remaining <= 0 || newImages > remaining)) {
+			return fail(
+				`Only ${Math.max(remaining, 0)} more image(s) allowed on this post (max ${imageLimit})`
+			);
+		}
 		const existingVideos = onSegment.filter(isVideoRow).length;
 		const existingImages = onSegment.length - existingVideos;
 		const segmentProblemText = videoMixProblem(
@@ -292,7 +314,7 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
 						ne(draftMedia.id, mediaId)
 					)
 				);
-			if (!canAttachMoreImages(siblings.length))
+			if (siblings.length >= MAX_IMAGES_PER_SEGMENT)
 				return fail(`Max ${MAX_IMAGES_PER_SEGMENT} images per post`);
 			// Moving must respect the same video invariants as upload: at most
 			// one video per segment and no image/video mixing.

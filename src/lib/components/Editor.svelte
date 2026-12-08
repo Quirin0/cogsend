@@ -2151,6 +2151,11 @@
 			showToast('Videos cannot mix with images on the same post', 'warn');
 			return;
 		}
+		const imageLimit = selectedPlatforms.has('instagram') ? 10 : MAX_IMAGES_PER_SEGMENT;
+		if (selectedPlatforms.has('instagram') && onCard.length + picked.length > imageLimit) {
+			showToast(`Instagram stores up to ${imageLimit} images on one post`, 'warn');
+			return;
+		}
 		// One upload at a time: the busy state is shared, and the first upload
 		// to finish would clear it while another is still going.
 		if (uploadingSegment !== null) {
@@ -2160,12 +2165,17 @@
 		}
 		// Checked before any work, so a pick of too many keeps the ones that
 		// fit instead of the server refusing the whole batch after the upload.
-		const room = MAX_IMAGES_PER_SEGMENT - onCard.length;
+		const room = imageLimit - onCard.length;
 		if (room <= 0) {
-			showToast(`This post already has ${MAX_IMAGES_PER_SEGMENT} images`, 'warn');
+			showToast(`This post already has ${imageLimit} images`, 'warn');
 			return;
 		}
 		const leftOut = Math.max(0, picked.length - room);
+		void uploadImages(segmentIndex, picked, room, leftOut);
+		return;
+	}
+
+	async function uploadImages(segmentIndex: number, picked: File[], room: number, leftOut: number) {
 		// Shrink to Bluesky's cap, the strictest one, whatever is selected now:
 		// the file is stored once and may be published anywhere later.
 		uploadingSegment = segmentIndex;
@@ -2347,7 +2357,9 @@
 		return {
 			images: onCard.filter((m) => !isVideoItem(m)).length,
 			video,
-			room: video ? 0 : Math.max(0, MAX_IMAGES_PER_SEGMENT - onCard.length)
+			room: video
+				? 0
+				: Math.max(0, (selectedPlatforms.has('instagram') ? 10 : MAX_IMAGES_PER_SEGMENT) - onCard.length)
 		};
 	}
 
@@ -4948,6 +4960,7 @@
 	<MediaLibrary
 		card={libraryCard(card)}
 		busy={libraryBusy}
+		imageLimit={selectedPlatforms.has('instagram') ? 10 : MAX_IMAGES_PER_SEGMENT}
 		onAttach={(files) => void attachFromLibrary(card, files)}
 		onClose={() => {
 			if (!libraryBusy) libraryFor = null;

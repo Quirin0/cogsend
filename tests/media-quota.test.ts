@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId, type AppDb } from '#lib/server/db/client.js';
-import { draftMedia, draftVariants, drafts, users } from '#lib/server/db/schema.js';
+import { connections, draftMedia, draftVariants, drafts, users } from '#lib/server/db/schema.js';
 import { createTestDb, createTestMedia } from '#lib/server/db/test.js';
 import { POST as mediaPOST } from '../src/routes/api/drafts/[id]/media/+server';
 
@@ -194,12 +194,13 @@ describe('POST /api/drafts/[id]/media segment bounds', () => {
 				createdAt: now,
 				updatedAt: now
 			});
-			const makeDraft = async (baseBody: string) => {
+			const makeDraft = async (baseBody: string, selectedConnectionIds?: string) => {
 				const id = newId();
 				await db.insert(drafts).values({
 					id,
 					userId,
 					baseBody,
+					selectedConnectionIds,
 					status: 'draft',
 					createdAt: now,
 					updatedAt: now
@@ -229,6 +230,26 @@ describe('POST /api/drafts/[id]/media segment bounds', () => {
 					}
 				} as never) as Promise<Response>;
 			};
+
+			const instagramId = newId();
+			await db.insert(connections).values({
+				id: instagramId,
+				userId,
+				platform: 'instagram',
+				credentialsEncrypted: 'test',
+				createdAt: now,
+				updatedAt: now
+			});
+			const instagramDraft = await makeDraft('carousel', JSON.stringify([instagramId]));
+			const carouselForm = new FormData();
+			carouselForm.set('segmentIndex', '0');
+			for (let i = 0; i < 10; i++) carouselForm.append('files', new File([PNG], `ig-${i}.png`, { type: 'image/png' }));
+			const carouselResponse = await mediaPOST({
+				params: { id: instagramDraft },
+				request: new Request('http://localhost/api/drafts/x/media', { method: 'POST', body: carouselForm }),
+				locals: { db, media: createTestMedia(), user: { id: userId, email: 'bounds@localhost', timezone: 'UTC', totpEnabled: true, mfaVerified: true } }
+			} as never);
+			expect(carouselResponse.status).toBe(201);
 
 			const single = await makeDraft('one card');
 			expect((await upload(single, '0')).status).toBe(201);
