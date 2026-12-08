@@ -391,6 +391,20 @@ CREATE TABLE IF NOT EXISTS draft_shares (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS draft_shares_token_uq ON draft_shares (token_hash);
 CREATE UNIQUE INDEX IF NOT EXISTS draft_shares_draft_uq ON draft_shares (draft_id);
+CREATE TABLE IF NOT EXISTS media_folders (
+	id text PRIMARY KEY NOT NULL,
+	user_id text NOT NULL,
+	name text NOT NULL,
+	created_at integer NOT NULL,
+	FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS media_folders_user_name_uq ON media_folders (user_id, name);
+CREATE TABLE IF NOT EXISTS media_folder_items (
+	storage_key text PRIMARY KEY NOT NULL,
+	folder_id text NOT NULL,
+	FOREIGN KEY (folder_id) REFERENCES media_folders(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS media_folder_items_folder_idx ON media_folder_items (folder_id);
 `;
 
 /**
