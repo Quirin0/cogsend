@@ -132,8 +132,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 			.select()
 			.from(draftMedia)
 			.where(eq(draftMedia.draftId, params.id));
-		const onSegment = existing.filter((m) => (m.segmentIndex ?? 0) === segmentIndex);
-		const existingOnSegment = onSegment.length;
+		const existingOnSegment = existing.filter((m) => (m.segmentIndex ?? 0) === segmentIndex).length;
 
 		const files: File[] = [];
 		// `preview-<n>` is the composer's smaller copy of the n-th file entry,
