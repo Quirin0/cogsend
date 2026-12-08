@@ -124,6 +124,20 @@ describe('preparing a video', () => {
 		expect(fake.state.disposed).toBeGreaterThan(0);
 	});
 
+	it('cancels a conversion that stops reporting progress', async () => {
+		vi.useFakeTimers();
+		fake.state.execute = () => new Promise(() => {});
+		const prepared = prepareVideo(movie(), {
+			signal: new AbortController().signal,
+			onProgress: () => {}
+		});
+		const assertion = expect(prepared).rejects.toBeInstanceOf(VideoPrepareError);
+		await vi.advanceTimersByTimeAsync(60_000);
+		await assertion;
+		expect(fake.state.cancels).toBe(1);
+		vi.useRealTimers();
+	});
+
 	it('reports a cancel during the conversion as a cancel, not a failed conversion', async () => {
 		let started!: () => void;
 		const running = new Promise<void>((resolve) => (started = resolve));

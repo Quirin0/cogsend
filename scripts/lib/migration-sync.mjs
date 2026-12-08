@@ -72,6 +72,8 @@ export const INTROSPECTION_SQL = `SELECT
   (SELECT group_concat(name, ' ') FROM pragma_index_list('drafts')) AS drafts_idx,
   (SELECT group_concat(name, ' ') FROM pragma_index_list('connections')) AS connections_idx,
   (SELECT group_concat(name, ' ') FROM pragma_index_list('sessions')) AS sessions_idx,
+  (SELECT group_concat(name, ' ') FROM pragma_index_list('media_folders')) AS media_folders_idx,
+  (SELECT group_concat(name, ' ') FROM pragma_index_list('media_folder_items')) AS media_folder_items_idx,
   (SELECT group_concat(name, ' ') FROM d1_migrations) AS applied`;
 
 /**
@@ -100,7 +102,9 @@ export function readState(row) {
 		'draft_media',
 		'drafts',
 		'connections',
-		'sessions'
+		'sessions',
+		'media_folders',
+		'media_folder_items'
 	]) {
 		/** @type {Map<string, boolean>} */
 		const entries = new Map();
@@ -169,7 +173,16 @@ export function satisfiedMigrations(state) {
 		['0016_mfa_challenges_expires_idx.sql', idx('mfa_challenges', 'mfa_challenges_expires_idx')],
 		['0017_app_settings.sql', tables.has('app_settings')],
 		['0018_draft_media_meta.sql', col('draft_media', 'meta_json')],
-		['0019_draft_shares.sql', tables.has('draft_shares')]
+		['0019_draft_shares.sql', tables.has('draft_shares')],
+		[
+			'0020_media_folders.sql',
+			all(
+				tables.has('media_folders'),
+				tables.has('media_folder_items'),
+				idx('media_folders', 'media_folders_user_name_uq'),
+				idx('media_folder_items', 'media_folder_items_folder_idx')
+			)
+		]
 	]
 		.filter(([, ok]) => ok)
 		.map(([name]) => String(name));

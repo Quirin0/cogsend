@@ -273,6 +273,30 @@ export const mfaChallenges = sqliteTable(
 	]
 );
 
+export const mediaFolders = sqliteTable(
+	'media_folders',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(t) => [uniqueIndex('media_folders_user_name_uq').on(t.userId, t.name)]
+);
+
+export const mediaFolderItems = sqliteTable(
+	'media_folder_items',
+	{
+		storageKey: text('storage_key').primaryKey(),
+		folderId: text('folder_id')
+			.notNull()
+			.references(() => mediaFolders.id, { onDelete: 'cascade' })
+	},
+	(t) => [index('media_folder_items_folder_idx').on(t.folderId)]
+);
+
 export const notificationState = sqliteTable('notification_state', {
 	id: text('id').primaryKey(),
 	lastFailureDigestAt: integer('last_failure_digest_at', { mode: 'timestamp_ms' })

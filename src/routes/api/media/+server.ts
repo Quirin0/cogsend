@@ -1,4 +1,6 @@
+import { and, eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
+import { mediaFolders } from '#lib/server/db/schema.js';
 import { handleError, ok } from '#lib/server/http.js';
 import {
 	LIBRARY_PAGE_LIMIT,
@@ -19,7 +21,22 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 			LIBRARY_PAGE_MAX_LIMIT
 		);
 		const before = parseLibraryCursor(url.searchParams.get('before'));
-		return ok(await listMediaLibrary(locals.db, user.id, { limit, before }));
+		const folder = url.searchParams.get('folder');
+		if (folder && folder !== '__unfiled') {
+			const owned = await locals.db
+				.select({ id: mediaFolders.id })
+				.from(mediaFolders)
+				.where(and(eq(mediaFolders.id, folder), eq(mediaFolders.userId, user.id)))
+				.limit(1);
+			if (!owned.length) throw Object.assign(new Error('Folder not found'), { status: 404 });
+		}
+		return ok(
+			await listMediaLibrary(locals.db, user.id, {
+				limit,
+				before,
+				folderId: folder === '__unfiled' ? null : folder || undefined
+			})
+		);
 	} catch (err) {
 		return handleError(err);
 	}

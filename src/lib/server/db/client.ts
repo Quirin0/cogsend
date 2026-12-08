@@ -1,6 +1,6 @@
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { drizzle as drizzleD1 } from 'drizzle-orm/d1';
-import * as schema from './schema';
+import * as schema from './schema.js';
 
 export function createD1Db(d1: D1Database) {
 	return drizzleD1(d1, { schema });

@@ -11,6 +11,7 @@ import {
 } from '../src/routes/api/drafts/[id]/media/+server';
 import { POST as reusePOST } from '../src/routes/api/drafts/[id]/media/reuse/+server';
 import { GET as libraryGET } from '../src/routes/api/media/+server';
+import { GET as foldersGET, POST as foldersPOST } from '../src/routes/api/media/folders/+server';
 
 const keyOf = (n: number, ext = 'png') =>
 	`${1_700_000_000_000 + n}-${n.toString(16).padStart(16, '0')}.${ext}`;
@@ -82,6 +83,23 @@ describe('your media', () => {
 		return { status: res.status, body: await res.json() };
 	}
 
+	async function folders(id = userId) {
+		const res = (await foldersGET({ locals: localsFor(id) } as never)) as Response;
+		return { status: res.status, body: await res.json() };
+	}
+
+	async function folderPost(body: unknown, id = userId) {
+		const res = (await foldersPOST({
+			request: new Request('http://localhost/api/media/folders', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(body)
+			}),
+			locals: localsFor(id)
+		} as never)) as Response;
+		return { status: res.status, body: await res.json() };
+	}
+
 	beforeAll(async () => {
 		({ db, close } = await createTestDb());
 		userId = await addUser('lib@localhost');
@@ -107,6 +125,42 @@ describe('your media', () => {
 			expect(body.items[0]).toMatchObject({ altText: 'new words', mime: 'image/png' });
 			expect(body.items[1]).toMatchObject({ altText: 'second file', meta: { preview: { v: 7 } } });
 			expect(body.next).toBeNull();
+		});
+
+		it('creates folders and moves several owned files without changing their attachments', async () => {
+			const owner = await addUser('folders@localhost');
+			const draft = await addDraft(owner);
+			const first = keyOf(40);
+			const second = keyOf(41);
+			await attach(draft, first, { at: 40_000 });
+			await attach(draft, second, { at: 41_000 });
+
+			const created = await folderPost({ name: 'Campaign' }, owner);
+			expect(created.status).toBe(200);
+			const folderId = created.body.id;
+			expect(await folderPost({ name: 'campaign' }, owner)).toMatchObject({ status: 409 });
+			expect(await folderPost({ folderId, keys: [first, second] }, owner)).toMatchObject({
+				status: 200,
+				body: { moved: 2 }
+			});
+
+			expect(
+				(await list(`?folder=${folderId}`, owner)).body.items.map(
+					(item: { storageKey: string }) => item.storageKey
+				)
+			).toEqual([second, first]);
+			expect((await list('?folder=__unfiled', owner)).body.items).toHaveLength(0);
+			expect((await list('', owner)).body.items).toHaveLength(2);
+			expect((await folders(owner)).body.items).toHaveLength(2);
+			expect(await folderPost({ folderId, keys: [keyOf(999)] }, owner)).toMatchObject({
+				status: 404
+			});
+			const theirFolder = await folderPost({ name: 'Private' }, otherUserId);
+			expect(await folderPost({ folderId: theirFolder.body.id, keys: [first] })).toMatchObject({
+				status: 404
+			});
+			expect((await folders(otherUserId)).body.items).toHaveLength(0);
+			expect((await list(`?folder=${theirFolder.body.id}`, owner)).status).toBe(404);
 		});
 
 		it("never shows another account's files", async () => {

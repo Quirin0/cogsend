@@ -59,17 +59,20 @@ export async function prepareVideo(
 	opts.onProgress('reading', 0);
 	if (await alreadyFits(file)) {
 		throwIfAborted(signal);
-		return { file, poster: await capturePoster(file).catch(() => null) };
+		const poster = await capturePoster(file).catch(() => null);
+		throwIfAborted(signal);
+		return { file, poster };
 	}
 	// Loaded only when a video needs it, so the composer stays light.
 	const mb = await import('mediabunny');
 	throwIfAborted(signal);
 	const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
 	let conversion: Awaited<ReturnType<typeof mb.Conversion.init>> | null = null;
+	let cancelConversion = () => {};
 	// Reading the tracks can take a while on a long file, and only disposing
 	// the input stops it; once the conversion runs, cancelling it stops both.
 	const abort = () => {
-		if (conversion) void conversion.cancel();
+		if (conversion) cancelConversion();
 		else input.dispose();
 	};
 	signal.addEventListener('abort', abort, { once: true });
@@ -127,37 +130,49 @@ export async function prepareVideo(
 		});
 		throwIfAborted(signal);
 		if (!conversion.isValid) throw new VideoPrepareError(CANNOT_CONVERT);
+		let timeoutReject: ((reason: Error) => void) | undefined;
+		const timeout = new Promise<never>((_, reject) => {
+			timeoutReject = reject;
+		});
+		let cancellation: Promise<void> | undefined;
+		const cancel = () => {
+			cancellation ??= conversion!.cancel().catch(() => {});
+			return cancellation;
+		};
 		let lastProgressAt = Date.now();
 		conversion.onProgress = (fraction) => {
 			if (signal.aborted) return;
 			lastProgressAt = Date.now();
 			opts.onProgress('converting', Math.max(0, Math.min(0.99, fraction)));
 		};
-		let conversionTimer: ReturnType<typeof setInterval> | undefined;
-		let timeoutReject: ((reason: Error) => void) | undefined;
-		const timeout = new Promise<never>((_, reject) => {
-			timeoutReject = reject;
-		});
-		const abortConversion = () => timeoutReject?.(new DOMException('Cancelled', 'AbortError'));
-		conversionTimer = setInterval(() => {
+		const conversionTimer = setInterval(() => {
 			if (Date.now() - lastProgressAt < 60_000) return;
+			void cancel();
 			timeoutReject?.(
 				new VideoPrepareError(
 					'Video conversion stopped responding on this device. Export it as MP4 (H.264) and try again.'
 				)
 			);
 		}, 10_000);
+		cancelConversion = () => {
+			void cancel();
+		};
+		const abortConversion = () => {
+			void cancel();
+			timeoutReject?.(new DOMException('Cancelled', 'AbortError'));
+		};
 		signal.addEventListener('abort', abortConversion, { once: true });
 		if (signal.aborted) abortConversion();
 
 		try {
 			const execution = conversion.execute();
 			void execution.catch(() => {});
+			void timeout.catch(() => {});
 			await Promise.race([execution, timeout]);
 		} catch (err) {
 			if (signal.aborted) throw err;
 			if (err instanceof VideoPrepareError) {
-				await conversion.cancel().catch(() => {});
+				await cancel();
 				throw err;
 			}
 			throw new VideoPrepareError(
@@ -168,11 +183,13 @@ export async function prepareVideo(
 			if (conversionTimer) clearInterval(conversionTimer);
 		}
 		throwIfAborted(signal);
-		opts.onProgress('converting', 1);
 		const buffer = output.target.buffer;
 		if (!buffer) throw new VideoPrepareError(CANNOT_CONVERT);
 		const prepared = new Blob([buffer], { type: 'video/mp4' });
-		return { file: prepared, poster: await capturePoster(prepared).catch(() => null) };
+		const poster = await capturePoster(prepared).catch(() => null);
+		throwIfAborted(signal);
+		opts.onProgress('converting', 1);
+		return { file: prepared, poster };
 	} catch (err) {
 		// Whatever a disposed input threw on the way out, a cancel is a cancel.
 		throwIfAborted(signal);
@@ -191,30 +208,40 @@ export function captureFrame(source: Blob | string, atSeconds = 1): Promise<Blob
 		el.muted = true;
 		el.playsInline = true;
 		el.preload = 'auto';
-		const done = (err?: unknown, blob?: Blob | null) => {
+		let finished = false;
+		const cleanup = () => {
+			clearTimeout(timer);
+			el.removeEventListener('error', onError);
+			el.removeEventListener('loadedmetadata', onMetadata);
+			el.removeEventListener('seeked', onSeeked);
 			if (typeof source !== 'string') URL.revokeObjectURL(url);
 			el.removeAttribute('src');
 			el.load();
+		};
+		const done = (err?: unknown, blob?: Blob | null) => {
+			if (finished) return;
+			finished = true;
+			cleanup();
 			if (err || !blob) reject(err ?? new Error('No frame'));
 			else resolve(blob);
 		};
-		el.addEventListener('error', () => done(new Error('Could not read the video')), { once: true });
-		el.addEventListener(
-			'loadedmetadata',
-			() => {
+		const onError = () => done(new Error('Could not read the video'));
+		const onMetadata = () => {
+			try {
 				el.currentTime = Math.min(atSeconds, Math.max(0, (el.duration || 0) - 0.05));
-			},
-			{ once: true }
-		);
-		el.addEventListener(
-			'seeked',
-			() => {
-				drawFrame(el)
-					.then((blob) => done(undefined, blob))
-					.catch(done);
-			},
-			{ once: true }
-		);
+			} catch (err) {
+				done(err);
+			}
+		};
+		const onSeeked = () => {
+			drawFrame(el)
+				.then((blob) => done(undefined, blob))
+				.catch(done);
+		};
+		const timer = setTimeout(() => done(new Error('Reading video frame timed out')), 15_000);
+		el.addEventListener('error', onError);
+		el.addEventListener('loadedmetadata', onMetadata);
+		el.addEventListener('seeked', onSeeked);
 		el.src = url;
 	});
 }

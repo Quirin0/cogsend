@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	export type LibraryFile = {
 		storageKey: string;
+		folderId?: string | null;
 		mime: string;
 		size: number;
 		width: number | null;
@@ -40,6 +41,14 @@
 	} = $props();
 
 	let files = $state<LibraryFile[]>([]);
+	let folders = $state<{ id: string; name: string }[]>([]);
+	let folderFilter = $state('');
+	let folderName = $state('');
+	let folderProblem = $state('');
+	let selectedForFolder = $state<string[]>([]);
+	let folderSelectMode = $state(false);
+	let foldersByKey = $state<[string, string][]>([]);
+	let moveFolder = $state('');
 	let next = $state<string | null>(null);
 	let loading = $state(false);
 	let loaded = $state(false);
@@ -59,14 +68,32 @@
 		loading = true;
 		problem = null;
 		try {
-			const query = before ? `?before=${encodeURIComponent(before)}` : '';
+			const params = new URLSearchParams();
+			if (before) params.set('before', before);
+			if (folderFilter) params.set('folder', folderFilter);
+			const query = params.size ? `?${params}` : '';
 			const res = await fetch(`/api/media${query}`);
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok) throw new Error(data.error || 'Could not load your media');
 			const seen = new Set(files.map((f) => f.storageKey));
+			const folderByKey = new Map(foldersByKey);
+			const incoming = ((data.items ?? []) as LibraryFile[]).filter(
+				(file) => !seen.has(file.storageKey)
+			);
+			if (folderFilter) {
+				files = files.filter((file) =>
+					folderFilter === '__unfiled' ? !file.folderId : file.folderId === folderFilter
+				);
+			}
 			files = [
-				...files,
-				...((data.items ?? []) as LibraryFile[]).filter((f) => !seen.has(f.storageKey))
+				...files.map((file) => ({
+					...file,
+					folderId: folderByKey.get(file.storageKey) ?? file.folderId ?? null
+				})),
+				...incoming.map((file) => ({
+					...file,
+					folderId: folderByKey.get(file.storageKey) ?? file.folderId ?? null
+				}))
 			];
 			next = typeof data.next === 'string' ? data.next : null;
 			loaded = true;
@@ -77,7 +104,78 @@
 		}
 	}
 
-	onMount(() => void load(null));
+	async function loadFolders() {
+		const res = await fetch('/api/media/folders');
+		if (!res.ok) return;
+		const data = await res.json();
+		folders = data.folders ?? [];
+		foldersByKey = (data.items ?? []).map((item: { storageKey: string; folderId: string }) => [
+			item.storageKey,
+			item.folderId
+		]);
+		const folderByKey = new Map(foldersByKey);
+		files = files.map((file) => ({
+			...file,
+			folderId: folderByKey.get(file.storageKey) ?? file.folderId ?? null
+		}));
+	}
+	async function createFolder() {
+		folderProblem = '';
+		const name = folderName.trim();
+		if (!name) {
+			folderProblem = 'Enter a folder name';
+			return;
+		}
+		if (folders.some((folder) => folder.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+			folderProblem = 'A folder with that name already exists';
+			return;
+		}
+		const res = await fetch('/api/media/folders', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ name })
+		});
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok) {
+			folderProblem = data.error || 'Could not create folder';
+			return;
+		}
+		folders = [...folders, data];
+		folderName = '';
+		folderProblem = '';
+	}
+	async function moveSelected() {
+		folderProblem = '';
+		if (!selectedForFolder.length || !moveFolder) return;
+		const res = await fetch('/api/media/folders', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ folderId: moveFolder, keys: selectedForFolder })
+		});
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok) {
+			folderProblem = data.error || 'Could not move media';
+			return;
+		}
+		const moved = new Set(selectedForFolder);
+		files = files.map((file) =>
+			moved.has(file.storageKey) ? { ...file, folderId: moveFolder } : file
+		);
+		if (folderFilter === '__unfiled' || (folderFilter && folderFilter !== moveFolder)) {
+			files = files.filter((file) => !moved.has(file.storageKey));
+		}
+		foldersByKey = [
+			...foldersByKey.filter(([key]) => !moved.has(key)),
+			...Array.from(moved, (key) => [key, moveFolder] as [string, string])
+		];
+		selectedForFolder = [];
+		folderSelectMode = false;
+		moveFolder = '';
+	}
+	onMount(() => {
+		void load(null);
+		void loadFolders();
+	});
 
 	const canObserve = typeof IntersectionObserver === 'function';
 	let scroller = $state<HTMLElement | null>(null);
@@ -113,9 +211,7 @@
 		}
 		if (pickedVideo) return 'A video goes on its own';
 		if (picked.length >= card.room) {
-			return card.room > 0
-				? `A post takes at most ${imageLimit} images`
-				: 'This post is full';
+			return card.room > 0 ? `A post takes at most ${imageLimit} images` : 'This post is full';
 		}
 		return null;
 	}
@@ -183,6 +279,49 @@
 			alt text in this post without changing the others.
 		</p>
 
+		<div class="mt-3 flex gap-2">
+			<select
+				aria-label="Filter media folder"
+				bind:value={folderFilter}
+				onchange={() => {
+					files = [];
+					next = null;
+					loaded = false;
+					selectedForFolder = [];
+					picked = [];
+					void load(null);
+				}}
+				class="min-w-0 flex-1 rounded-lg border border-stone-200 px-2 py-1 text-xs"
+				><option value="">All media</option><option value="__unfiled">Unfiled</option
+				>{#each folders as folder (folder.id)}<option value={folder.id}>{folder.name}</option
+					>{/each}</select
+			>
+			<input
+				aria-label="New folder name"
+				bind:value={folderName}
+				placeholder="New folder"
+				maxlength="60"
+				class="w-28 rounded-lg border border-stone-200 px-2 py-1 text-xs"
+			/>
+			<button
+				type="button"
+				onclick={() => void createFolder()}
+				class="rounded-lg border px-2 text-xs">Create</button
+			>
+		</div>
+		<button
+			type="button"
+			onclick={() => {
+				folderSelectMode = !folderSelectMode;
+				selectedForFolder = [];
+				moveFolder = '';
+			}}
+			aria-pressed={folderSelectMode}
+			class="mt-1 rounded-lg border px-2 py-1 text-[10px] text-stone-600"
+		>
+			{folderSelectMode ? 'Done selecting' : 'Select files to move'}
+		</button>
+		{#if folderProblem}<p role="alert" class="text-xs text-red-700">{folderProblem}</p>{/if}
 		<div class="mt-3 min-h-0 flex-1 overflow-y-auto" bind:this={scroller}>
 			{#if cardNotice && files.length}
 				<p
@@ -211,8 +350,38 @@
 					Nothing here yet. Images and videos you attach to posts show up here.
 				</p>
 			{:else}
+				{#if selectedForFolder.length}
+					<div class="mb-2 flex items-center gap-2">
+						<span class="text-xs">{selectedForFolder.length} selected</span>
+						<select
+							aria-label="Destination folder"
+							bind:value={moveFolder}
+							class="min-w-0 flex-1 rounded-lg border border-stone-200 px-2 py-1 text-xs"
+						>
+							<option value="">Choose folder</option>
+							{#each folders as folder (folder.id)}<option value={folder.id}>{folder.name}</option
+								>{/each}
+						</select>
+						<button
+							type="button"
+							onclick={() => void moveSelected()}
+							disabled={!moveFolder}
+							class="rounded-full bg-stone-900 px-3 py-1 text-xs font-bold text-white disabled:opacity-50"
+							>Move</button
+						>
+						<button
+							type="button"
+							onclick={() => {
+								selectedForFolder = [];
+								folderSelectMode = false;
+								moveFolder = '';
+							}}
+							class="rounded-full border px-3 py-1 text-xs">Cancel</button
+						>
+					</div>
+				{/if}
 				<ul class="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label="Your media">
-					{#each files as f (f.storageKey)}
+					{#each files.filter( (f) => (folderFilter === '__unfiled' ? !f.folderId : folderFilter ? f.folderId === folderFilter : true) ) as f (f.storageKey)}
 						{@const reason = blocked(f)}
 						{@const on = picked.includes(f.storageKey)}
 						{@const cover = isVideo(f) ? coverUrl(f) : null}
@@ -221,12 +390,24 @@
 								type="button"
 								data-testid="media-library-file"
 								data-key={f.storageKey}
-								aria-pressed={on}
+								aria-pressed={folderSelectMode ? selectedForFolder.includes(f.storageKey) : on}
 								aria-label={reason ? `${describe(f)}. ${reason}` : describe(f)}
 								title={reason ?? f.altText ?? undefined}
 								aria-disabled={reason ? 'true' : undefined}
 								disabled={busy}
-								onclick={() => toggle(f)}
+								onclick={() => {
+									if (folderSelectMode) {
+										if (selectedForFolder.includes(f.storageKey)) {
+											selectedForFolder = selectedForFolder.filter((key) => key !== f.storageKey);
+										} else if (selectedForFolder.length < 100) {
+											selectedForFolder = [...selectedForFolder, f.storageKey];
+										} else {
+											folderProblem = 'Move up to 100 files at a time';
+										}
+										return;
+									}
+									toggle(f);
+								}}
 								class="relative block aspect-square w-full overflow-hidden rounded-xl border border-stone-200/80 bg-stone-100 transition hover:border-stone-400 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
 							>
 								{#if broken.includes(f.storageKey)}

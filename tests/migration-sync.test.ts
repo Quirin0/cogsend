@@ -62,7 +62,7 @@ describe('satisfiedMigrations', () => {
 		>;
 		const satisfied = new Set(satisfiedMigrations(readState(rows[0])));
 		const files = readdirSync('drizzle')
-			.filter((f) => f.endsWith('.sql'))
+			.filter((f) => f.endsWith('.sql') && !satisfied.has(f))
 			.sort();
 		const failed: string[] = [];
 		for (const file of files) {
@@ -194,6 +194,8 @@ describe('db:migrate wrapper', () => {
 		const bin = join(created, 'bin');
 		mkdirSync(bin);
 		const payload = JSON.stringify([{ results: [rowFor(state)], success: true, meta: {} }]);
+		cpSync(join(process.cwd(), 'scripts'), join(created, 'scripts'), { recursive: true });
+		cpSync(join(process.cwd(), 'drizzle'), join(created, 'drizzle'), { recursive: true });
 		// Records every call; answers the introspection query with the state of a
 		// bootstrapped database and everything else with an empty result.
 		writeFileSync(
@@ -208,11 +210,15 @@ process.exit(0);
 		);
 		chmodSync(join(bin, 'npx'), 0o755);
 
-		const result = spawnSync('node', [join(process.cwd(), 'scripts/migrate-remote.mjs')], {
-			cwd: created,
-			encoding: 'utf8',
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
-		});
+		const result = spawnSync(
+			process.execPath,
+			[join(process.cwd(), 'scripts/migrate-remote.mjs')],
+			{
+				cwd: created,
+				encoding: 'utf8',
+				env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+			}
+		);
 		expect(result.status).toBe(0);
 		const calls = readFileSync(join(created, 'calls.log'), 'utf8')
 			.trim()
@@ -220,7 +226,7 @@ process.exit(0);
 			.map((line) => JSON.parse(line) as string[]);
 		const insert = calls.find((args) => args.join(' ').includes('INSERT INTO d1_migrations'));
 		expect(insert).toBeDefined();
-		expect(insert!.join(' ')).toContain("('0016_mfa_challenges_expires_idx.sql')");
+		expect(insert!.join(' ')).toContain("('0020_media_folders.sql')");
 		expect(calls.at(-1)!.join(' ')).toContain('d1 migrations apply DB --remote');
 	});
 });
@@ -245,6 +251,7 @@ describe('npm run setup', () => {
 		const created = mkdtempSync(join(tmpdir(), 'cogsend-setup-'));
 		dir = created;
 		cpSync(join(process.cwd(), 'scripts'), join(created, 'scripts'), { recursive: true });
+		cpSync(join(process.cwd(), 'drizzle'), join(created, 'drizzle'), { recursive: true });
 		cpSync(join(process.cwd(), 'wrangler.jsonc'), join(created, 'wrangler.jsonc'));
 		writeFileSync(
 			join(created, '.dev.vars'),
