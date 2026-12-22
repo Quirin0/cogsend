@@ -325,12 +325,14 @@ export const instagramProvider: PlatformProvider = {
 							expired = true;
 							return containerId;
 						}
-						const retryable = isRetriedMediaFailure(state.status);
+						const retryable =
+							state.code === 'ERROR' &&
+							(isRetriedMediaFailure(state.status) ||
+								/processing|not ready|not available|temporar/i.test(state.status));
 						throw new ProviderError(`Instagram could not take the video: ${state.status}`, {
 							code: retryable ? 'upstream' : 'forbidden',
 							detail: state.status,
-							// Drop the dead containerId so the retry creates a fresh container
-							// instead of polling this failed one forever.
+							// Failed containers cannot be reused: Meta may have fetched a stale signed URL.
 							dropPending: retryable
 						});
 					}

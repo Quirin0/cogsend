@@ -104,4 +104,82 @@ describe('Instagram automations', () => {
 			test.close();
 		}
 	});
+
+	it('publishes each selected video separately to every selected Instagram profile', async () => {
+		const test = await createTestDb();
+		try {
+			const user = await createTestAdmin(test.db);
+			const now = new Date();
+			const connectionIds = [crypto.randomUUID(), crypto.randomUUID()];
+			await test.db.insert(connections).values(
+				connectionIds.map((id) => ({
+					id,
+					userId: user.id,
+					platform: 'instagram',
+					credentialsEncrypted: 'enc',
+					metaJson: '{}',
+					status: 'active',
+					createdAt: now,
+					updatedAt: now
+				}))
+			);
+			const sourceDraft = crypto.randomUUID();
+			await test.db.insert(drafts).values({
+				id: sourceDraft,
+				userId: user.id,
+				baseBody: '',
+				status: 'draft',
+				createdAt: now,
+				updatedAt: now
+			});
+			const keys = ['one.mp4', 'two.mp4'];
+			await test.db.insert(draftMedia).values(
+				keys.map((storageKey, sortOrder) => ({
+					id: crypto.randomUUID(),
+					draftId: sourceDraft,
+					storageKey,
+					mime: 'video/mp4',
+					size: 512,
+					sortOrder,
+					segmentIndex: 0,
+					createdAt: now
+				}))
+			);
+			await test.db.insert(instagramAutomations).values({
+				id: crypto.randomUUID(),
+				userId: user.id,
+				connectionId: JSON.stringify(connectionIds),
+				storageKeys: JSON.stringify(keys),
+				runAt: date(-1),
+				intervalDays: 1,
+				active: true,
+				createdAt: now,
+				updatedAt: now
+			});
+			const result = await runInstagramAutomations(test.db, createTestMedia(), now);
+			expect(result.generated).toBe(2);
+			const targets = await test.db.select().from(publishTargets);
+			expect(targets).toHaveLength(4);
+			const generatedDrafts = (await test.db.select().from(drafts)).filter(
+				(draft) => draft.id !== sourceDraft
+			);
+			expect(generatedDrafts).toHaveLength(2);
+			for (const draft of generatedDrafts) {
+				const media = await test.db
+					.select()
+					.from(draftMedia)
+					.where(eq(draftMedia.draftId, draft.id));
+				expect(media).toHaveLength(1);
+				expect(keys).toContain(media[0].storageKey);
+				expect(
+					targets
+						.filter((target) => target.draftId === draft.id)
+						.map((target) => target.connectionId)
+						.sort()
+				).toEqual([...connectionIds].sort());
+			}
+		} finally {
+			test.close();
+		}
+	});
 });

@@ -307,6 +307,7 @@
 										muted
 										playsinline
 										controls
+										onclick={(event) => event.stopPropagation()}
 										autoplay
 										preload="auto"
 										aria-label="Prévia do vídeo"
