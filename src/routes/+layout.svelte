@@ -269,6 +269,17 @@
 							{/if}
 						</a>
 						<a
+							href="/automations"
+							class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors {page
+								.url.pathname === '/automations'
+								? 'bg-stone-900 text-white shadow-md'
+								: 'text-stone-600 hover:bg-stone-50 hover:text-stone-900'}"
+							onclick={() => (showWorkspaceDropdown = false)}
+							role="menuitem"
+						>
+							<Calendar class="h-4 w-4" /> Automações
+						</a>
+						<a
 							href="/insights"
 							class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors {page
 								.url.pathname === '/insights'
@@ -403,7 +414,9 @@
 									role="menuitem"
 									aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
 								>
-									{#if darkMode}<Sun class="h-4 w-4 text-stone-500" />Light mode{:else}<Moon class="h-4 w-4 text-stone-500" />Dark mode{/if}
+									{#if darkMode}<Sun class="h-4 w-4 text-stone-500" />Light mode{:else}<Moon
+											class="h-4 w-4 text-stone-500"
+										/>Dark mode{/if}
 								</button>
 								{#if updateNotice.tag}
 									<a

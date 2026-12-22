@@ -1,7 +1,7 @@
 import { fnv1a } from '#lib/domain/hash.js';
 import { rawBinding } from '../budget';
 
-/** Bootstrap DDL for first request. Squashed to latest: 0001 + 0002 + 0004-final + 0005 + 0007 + 0008 + 0009 + 0010 + 0012 + 0014 + 0015 + 0016 + 0017 + 0018 + 0019 + 0020 (+ 0003 transient). Keep in lockstep with drizzle/*.sql; `tests/schema-bootstrap.test.ts` fails when an index a migration creates is missing here. */
+/** Bootstrap DDL for first request. Squashed to latest: 0001 + 0002 + 0004-final + 0005 + 0007 + 0008 + 0009 + 0010 + 0012 + 0014 + 0015 + 0016 + 0017 + 0018 + 0019 + 0020 + 0021 (+ 0003 transient). Keep in lockstep with drizzle/*.sql; `tests/schema-bootstrap.test.ts` fails when an index a migration creates is missing here. */
 export const INIT_SQL = `
 CREATE TABLE IF NOT EXISTS \`users\` (
 	\`id\` text PRIMARY KEY NOT NULL,
@@ -177,6 +177,21 @@ CREATE TABLE IF NOT EXISTS \`media_folder_items\` (
 	FOREIGN KEY (\`folder_id\`) REFERENCES \`media_folders\`(\`id\`) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS \`media_folder_items_folder_idx\` ON \`media_folder_items\` (\`folder_id\`);
+CREATE TABLE IF NOT EXISTS \`instagram_automations\` (
+	\`id\` text PRIMARY KEY NOT NULL,
+	\`user_id\` text NOT NULL,
+	\`connection_id\` text NOT NULL,
+	\`storage_keys\` text NOT NULL,
+	\`run_at\` integer NOT NULL,
+	\`interval_days\` integer,
+	\`active\` integer NOT NULL DEFAULT 1,
+	\`last_draft_id\` text,
+	\`created_at\` integer NOT NULL,
+	\`updated_at\` integer NOT NULL,
+	FOREIGN KEY (\`user_id\`) REFERENCES \`users\`(\`id\`) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS \`instagram_automations_due_idx\` ON \`instagram_automations\` (\`active\`, \`run_at\`);
+CREATE INDEX IF NOT EXISTS \`instagram_automations_user_idx\` ON \`instagram_automations\` (\`user_id\`);
 
 CREATE TABLE IF NOT EXISTS \`notification_state\` (
 	\`id\` text PRIMARY KEY NOT NULL,
@@ -405,6 +420,21 @@ CREATE TABLE IF NOT EXISTS media_folder_items (
 	FOREIGN KEY (folder_id) REFERENCES media_folders(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS media_folder_items_folder_idx ON media_folder_items (folder_id);
+CREATE TABLE IF NOT EXISTS instagram_automations (
+	id text PRIMARY KEY NOT NULL,
+	user_id text NOT NULL,
+	connection_id text NOT NULL,
+	storage_keys text NOT NULL,
+	run_at integer NOT NULL,
+	interval_days integer,
+	active integer NOT NULL DEFAULT 1,
+	last_draft_id text,
+	created_at integer NOT NULL,
+	updated_at integer NOT NULL,
+	FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS instagram_automations_due_idx ON instagram_automations (active, run_at);
+CREATE INDEX IF NOT EXISTS instagram_automations_user_idx ON instagram_automations (user_id);
 `;
 
 /**

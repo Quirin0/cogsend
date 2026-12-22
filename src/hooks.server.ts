@@ -61,6 +61,7 @@ export function isPublicPath(path: string): boolean {
 		return true;
 	if (
 		path === '/api/auth/login' ||
+		path === '/api/auth/register' ||
 		path === '/api/auth/claim' ||
 		path === '/api/auth/logout' ||
 		path === '/api/auth/me'

@@ -24,6 +24,8 @@ import { batchQueries, first, newId, parseJson, type AppDb } from './db/client';
 import {
 	connections,
 	drafts,
+	instagramAutomations,
+	draftMedia,
 	notificationState,
 	oauthPending,
 	publishAttempts,
@@ -45,6 +47,7 @@ import type { FetchLike } from './providers/types';
 import { purgeExpiredMfaChallenges } from './totp';
 import { purgeExpiredSessions } from './auth';
 import { readAppSetting, writeAppSetting } from './app-settings';
+import { runInstagramAutomations } from './instagram-automations';
 
 export const HEARTBEAT_ID = 'default';
 /** Display-only. GitHub throttles the every-minute tick to ~1 run per 2h, so
@@ -554,6 +557,11 @@ export async function runSchedulerTick(
 	// Before the scan, so a row a dead consumer left behind is queued (or
 	// published inline) by this same tick instead of being scanned and skipped.
 	await recoverStalePublishing(db);
+	try {
+		await runInstagramAutomations(db);
+	} catch (err) {
+		console.error('[scheduler] instagram automations failed', err);
+	}
 	const due = await claimDueTargets(db);
 	const results: Array<{ id: string; status: string }> = [];
 	const budget = opts.budget ?? null;

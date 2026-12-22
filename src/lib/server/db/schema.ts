@@ -297,6 +297,28 @@ export const mediaFolderItems = sqliteTable(
 	(t) => [index('media_folder_items_folder_idx').on(t.folderId)]
 );
 
+export const instagramAutomations = sqliteTable(
+	'instagram_automations',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		connectionId: text('connection_id').notNull(),
+		storageKeys: text('storage_keys').notNull(),
+		runAt: integer('run_at', { mode: 'timestamp_ms' }).notNull(),
+		intervalDays: integer('interval_days'),
+		active: integer('active', { mode: 'boolean' }).notNull().default(true),
+		lastDraftId: text('last_draft_id'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(t) => [
+		index('instagram_automations_due_idx').on(t.active, t.runAt),
+		index('instagram_automations_user_idx').on(t.userId)
+	]
+);
+
 export const notificationState = sqliteTable('notification_state', {
 	id: text('id').primaryKey(),
 	lastFailureDigestAt: integer('last_failure_digest_at', { mode: 'timestamp_ms' })

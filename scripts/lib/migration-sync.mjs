@@ -74,6 +74,7 @@ export const INTROSPECTION_SQL = `SELECT
   (SELECT group_concat(name, ' ') FROM pragma_index_list('sessions')) AS sessions_idx,
   (SELECT group_concat(name, ' ') FROM pragma_index_list('media_folders')) AS media_folders_idx,
   (SELECT group_concat(name, ' ') FROM pragma_index_list('media_folder_items')) AS media_folder_items_idx,
+  (SELECT group_concat(name, ' ') FROM pragma_index_list('instagram_automations')) AS instagram_automations_idx,
   (SELECT group_concat(name, ' ') FROM d1_migrations) AS applied`;
 
 /**
@@ -104,7 +105,8 @@ export function readState(row) {
 		'connections',
 		'sessions',
 		'media_folders',
-		'media_folder_items'
+		'media_folder_items',
+		'instagram_automations'
 	]) {
 		/** @type {Map<string, boolean>} */
 		const entries = new Map();
@@ -181,6 +183,14 @@ export function satisfiedMigrations(state) {
 				tables.has('media_folder_items'),
 				idx('media_folders', 'media_folders_user_name_uq'),
 				idx('media_folder_items', 'media_folder_items_folder_idx')
+			)
+		],
+		[
+			'0021_instagram_automations.sql',
+			all(
+				tables.has('instagram_automations'),
+				idx('instagram_automations', 'instagram_automations_due_idx'),
+				idx('instagram_automations', 'instagram_automations_user_idx')
 			)
 		]
 	]

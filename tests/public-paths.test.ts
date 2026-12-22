@@ -7,6 +7,7 @@ describe('isPublicPath', () => {
 		expect(isPublicPath('/api/media/public/abc123.jpg')).toBe(true);
 		expect(isPublicPath('/api/health')).toBe(true);
 		expect(isPublicPath('/api/auth/claim')).toBe(true);
+		expect(isPublicPath('/api/auth/register')).toBe(true);
 		expect(isPublicPath('/api/drafts')).toBe(false);
 		expect(isPublicPath('/api/media/key-1')).toBe(false);
 		expect(isPublicPath('/')).toBe(false);
