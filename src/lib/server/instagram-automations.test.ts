@@ -62,6 +62,21 @@ describe('Instagram automations', () => {
 				createdAt: now,
 				updatedAt: now
 			});
+			const secondKey = `${Date.now()}-fedcba9876543210.jpg`;
+			await test.db.insert(draftMedia).values({
+				id: crypto.randomUUID(),
+				draftId,
+				storageKey: secondKey,
+				mime: 'image/jpeg',
+				size: 1024,
+				sortOrder: 1,
+				segmentIndex: 0,
+				createdAt: now
+			});
+			await test.db
+				.update(instagramAutomations)
+				.set({ storageKeys: JSON.stringify([key, secondKey]) })
+				.where(eq(instagramAutomations.id, id));
 			const result = await runInstagramAutomations(test.db, createTestMedia(), now);
 			expect(result.generated).toBe(1);
 			expect(
@@ -70,6 +85,15 @@ describe('Instagram automations', () => {
 					.from(publishTargets)
 					.where(eq(publishTargets.connectionId, connectionId))
 			).toHaveLength(1);
+			const generatedDraft = await test.db
+				.select({ lastDraftId: instagramAutomations.lastDraftId })
+				.from(instagramAutomations)
+				.where(eq(instagramAutomations.id, id));
+			const generatedMedia = await test.db
+				.select()
+				.from(draftMedia)
+				.where(eq(draftMedia.draftId, generatedDraft[0]?.lastDraftId ?? ''));
+			expect(generatedMedia.map((item) => item.storageKey)).toEqual([key, secondKey]);
 			const advanced = await test.db
 				.select()
 				.from(instagramAutomations)

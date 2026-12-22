@@ -41,14 +41,19 @@ export async function runInstagramAutomations(db: AppDb, store: MediaStore, now 
 				.where(eq(instagramAutomations.id, automation.id));
 			continue;
 		}
-		const sourceRows = await db
-			.select()
-			.from(draftMedia)
-			.where(inArray(draftMedia.storageKey, keys))
-			.orderBy(desc(draftMedia.createdAt));
-		const latestByKey = new Map(sourceRows.map((item) => [item.storageKey, item]));
-		const source = keys.flatMap((key) => (latestByKey.has(key) ? [latestByKey.get(key)!] : []));
-		if (source.length !== keys.length) continue;
+		const source = await Promise.all(
+			keys.map(async (storageKey) => {
+				const [item] = await db
+					.select()
+					.from(draftMedia)
+					.where(eq(draftMedia.storageKey, storageKey))
+					.orderBy(desc(draftMedia.createdAt))
+					.limit(1);
+				return item;
+			})
+		);
+		if (source.some((item) => !item)) continue;
+		const selectedMedia = source as NonNullable<(typeof source)[number]>[];
 		const connectionIds: string[] = (() => {
 			try {
 				const value: unknown = JSON.parse(automation.connectionId);
@@ -75,7 +80,7 @@ export async function runInstagramAutomations(db: AppDb, store: MediaStore, now 
 		const coverBytes = automation.coverKey ? await store.get(automation.coverKey) : null;
 		if (automation.coverKey && !coverBytes) continue;
 		const mediaCopies = await Promise.all(
-			source.map(async (item) => {
+			selectedMedia.map(async (item) => {
 				if (!coverBytes || !item.mime.startsWith('video/')) return item;
 				if (!store.copy) throw new Error('Media store cannot copy videos for a custom cover');
 				const storageKey = `${Date.now()}-${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}.mp4`;

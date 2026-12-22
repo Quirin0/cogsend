@@ -41,6 +41,7 @@
 	let error = $state('');
 	let showForm = $state(false);
 	let uploading = $state(false);
+	let previewingVideoKey = $state<string | null>(null);
 
 	async function loadMedia(reset = false) {
 		if (loadingMedia || (!reset && !next)) return;
@@ -292,9 +293,24 @@
 								? 'border-stone-900'
 								: 'border-transparent'}"
 							aria-pressed={selected.includes(file.storageKey)}
-							onclick={() => toggle(file.storageKey)}
+							onclick={() => {
+								toggle(file.storageKey);
+								if (file.mime.startsWith('video/')) {
+									previewingVideoKey =
+										previewingVideoKey === file.storageKey ? null : file.storageKey;
+								}
+							}}
 							>{#if file.mime.startsWith('video/')}
-								{#if coverUrl(file)}<img
+								{#if previewingVideoKey === file.storageKey}<video
+										class="aspect-square w-full bg-stone-900 object-cover"
+										src={mediaUrl(file)}
+										muted
+										playsinline
+										controls
+										autoplay
+										preload="auto"
+										aria-label="Prévia do vídeo"
+									></video>{:else if coverUrl(file)}<img
 										class="aspect-square w-full object-cover"
 										src={coverUrl(file) ?? ''}
 										alt=""
