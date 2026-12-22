@@ -3,7 +3,21 @@ import type { RequestHandler } from './$types';
 import { handleError, ok } from '#lib/server/http.js';
 import { newId } from '#lib/server/db/client.js';
 import { connections, draftMedia, drafts, instagramAutomations } from '#lib/server/db/schema.js';
+import { deleteMediaObjects } from '#lib/server/media.js';
 import { requireScope, requireUser } from '#lib/server/require.js';
+
+async function deleteUnreferencedCover(
+	db: App.Locals['db'],
+	store: App.Locals['media'],
+	key: string
+) {
+	const references = await db
+		.select({ id: instagramAutomations.id })
+		.from(instagramAutomations)
+		.where(eq(instagramAutomations.coverKey, key))
+		.limit(1);
+	if (!references.length) await store.delete(key);
+}
 
 export const GET: RequestHandler = async ({ locals }) => {
 	try {
@@ -41,6 +55,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			connectionIds?: string[];
 			connectionId?: string;
 			storageKeys?: string[];
+			coverKey?: string | null;
 			runAt?: string;
 			intervalDays?: number | null;
 			active?: boolean;
@@ -49,9 +64,16 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		if (!body || typeof body !== 'object')
 			throw Object.assign(new Error('Invalid request body'), { status: 400 });
 		if (body.action === 'delete' && body.id) {
+			const existing = await locals.db
+				.select({ coverKey: instagramAutomations.coverKey })
+				.from(instagramAutomations)
+				.where(and(eq(instagramAutomations.id, body.id), eq(instagramAutomations.userId, user.id)))
+				.limit(1);
 			await locals.db
 				.delete(instagramAutomations)
 				.where(and(eq(instagramAutomations.id, body.id), eq(instagramAutomations.userId, user.id)));
+			if (existing[0]?.coverKey)
+				await deleteUnreferencedCover(locals.db, locals.media, existing[0].coverKey);
 			return ok({ ok: true });
 		}
 		if (body.action === 'toggle' && body.id && typeof body.active === 'boolean') {
@@ -80,13 +102,15 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			![1, 2, 3].includes(body.intervalDays)
 		)
 			throw Object.assign(new Error('Choose a valid repeat interval'), { status: 400 });
+		let previousCoverKey: string | null = null;
 		if (body.id) {
 			const existing = await locals.db
-				.select({ id: instagramAutomations.id })
+				.select({ id: instagramAutomations.id, coverKey: instagramAutomations.coverKey })
 				.from(instagramAutomations)
 				.where(and(eq(instagramAutomations.id, body.id), eq(instagramAutomations.userId, user.id)))
 				.limit(1);
 			if (!existing.length) throw Object.assign(new Error('Automation not found'), { status: 404 });
+			previousCoverKey = existing[0].coverKey;
 		}
 		const requestedConnectionIds = [
 			...new Set(body.connectionIds ?? (body.connectionId ? [body.connectionId] : []))
@@ -131,6 +155,14 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 					status: 404
 				});
 		}
+		if (body.coverKey) {
+			const prefix = `automation-covers/${user.id}/`;
+			if (!body.coverKey.startsWith(prefix) || body.coverKey.includes('..'))
+				throw Object.assign(new Error('Invalid automation cover'), { status: 400 });
+			const cover = await locals.media.get(body.coverKey);
+			if (!cover)
+				throw Object.assign(new Error('Automation cover is no longer stored'), { status: 404 });
+		}
 		const now = new Date();
 		const id = body.id || newId();
 		const values = {
@@ -138,6 +170,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			userId: user.id,
 			connectionId: JSON.stringify(requestedConnectionIds),
 			storageKeys: JSON.stringify(keys),
+			coverKey: body.coverKey ?? null,
 			runAt: new Date(body.runAt),
 			intervalDays: body.intervalDays ?? null,
 			active: true,
@@ -149,6 +182,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				.set(values)
 				.where(and(eq(instagramAutomations.id, id), eq(instagramAutomations.userId, user.id)));
 		else await locals.db.insert(instagramAutomations).values({ ...values, createdAt: now });
+		if (previousCoverKey && previousCoverKey !== values.coverKey)
+			await deleteUnreferencedCover(locals.db, locals.media, previousCoverKey);
 		return ok({ id });
 	} catch (err) {
 		return handleError(err);

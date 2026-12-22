@@ -8,7 +8,7 @@ import {
 	instagramAutomations,
 	publishTargets
 } from './db/schema.js';
-import { createTestAdmin, createTestDb } from './db/test.js';
+import { createTestAdmin, createTestDb, createTestMedia } from './db/test.js';
 
 const date = (days: number) => new Date(Date.now() + days * 86_400_000);
 
@@ -62,7 +62,7 @@ describe('Instagram automations', () => {
 				createdAt: now,
 				updatedAt: now
 			});
-			const result = await runInstagramAutomations(test.db, now);
+			const result = await runInstagramAutomations(test.db, createTestMedia(), now);
 			expect(result.generated).toBe(1);
 			expect(
 				await test.db
@@ -75,7 +75,7 @@ describe('Instagram automations', () => {
 				.from(instagramAutomations)
 				.where(eq(instagramAutomations.id, id));
 			expect(advanced[0].runAt.getTime()).toBe(runAt.getTime() + 86_400_000);
-			expect((await runInstagramAutomations(test.db, now)).generated).toBe(0);
+			expect((await runInstagramAutomations(test.db, createTestMedia(), now)).generated).toBe(0);
 		} finally {
 			test.close();
 		}

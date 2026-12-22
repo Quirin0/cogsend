@@ -2359,7 +2359,10 @@
 			video,
 			room: video
 				? 0
-				: Math.max(0, (selectedPlatforms.has('instagram') ? 10 : MAX_IMAGES_PER_SEGMENT) - onCard.length)
+				: Math.max(
+						0,
+						(selectedPlatforms.has('instagram') ? 10 : MAX_IMAGES_PER_SEGMENT) - onCard.length
+					)
 		};
 	}
 
@@ -4601,14 +4604,19 @@
 													<span class="sr-only">(can't take this media)</span>
 												{/if}
 											</span>
-											<span
-												class="min-w-0 flex-1 truncate text-[13px] font-bold {isSelected
-													? 'text-stone-900'
-													: 'text-stone-600'}"
-											>
-												{account.displayName ||
-													displayHandle(account.handle) ||
-													platformName(account.platform)}
+											<span class="min-w-0 flex-1">
+												<span
+													class="block truncate text-[13px] font-bold {isSelected
+														? 'text-stone-900'
+														: 'text-stone-600'}"
+													>{account.displayName ||
+														displayHandle(account.handle) ||
+														platformName(account.platform)}</span
+												>
+												{#if account.displayName && account.handle}<span
+														class="block truncate text-[11px] font-medium text-stone-500"
+														>@{displayHandle(account.handle)}</span
+													>{/if}
 											</span>
 											{#if needsReconnect}
 												<span class="shrink-0 text-[11px] font-bold text-red-500"

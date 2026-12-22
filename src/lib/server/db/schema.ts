@@ -306,6 +306,7 @@ export const instagramAutomations = sqliteTable(
 			.references(() => users.id, { onDelete: 'cascade' }),
 		connectionId: text('connection_id').notNull(),
 		storageKeys: text('storage_keys').notNull(),
+		coverKey: text('cover_key'),
 		runAt: integer('run_at', { mode: 'timestamp_ms' }).notNull(),
 		intervalDays: integer('interval_days'),
 		active: integer('active', { mode: 'boolean' }).notNull().default(true),

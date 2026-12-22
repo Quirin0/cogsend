@@ -418,22 +418,6 @@
 											class="h-4 w-4 text-stone-500"
 										/>Dark mode{/if}
 								</button>
-								{#if updateNotice.tag}
-									<a
-										href="/settings/instance"
-										class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-bold text-stone-600 transition-colors hover:bg-stone-50 hover:text-stone-900"
-										onclick={() => {
-											showProfileDropdown = false;
-											markUpdateSeen();
-										}}
-										role="menuitem"
-										data-testid="update-menu-item"
-									>
-										<span class="mx-1 h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true"
-										></span>
-										{updateNotice.tag} is available
-									</a>
-								{/if}
 								<a
 									href="/settings"
 									class="flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors {inSettings

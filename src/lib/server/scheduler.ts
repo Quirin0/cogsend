@@ -558,7 +558,7 @@ export async function runSchedulerTick(
 	// published inline) by this same tick instead of being scanned and skipped.
 	await recoverStalePublishing(db);
 	try {
-		await runInstagramAutomations(db);
+		await runInstagramAutomations(db, opts.store);
 	} catch (err) {
 		console.error('[scheduler] instagram automations failed', err);
 	}

@@ -8,6 +8,8 @@ import {
 	instagramAutomations,
 	publishTargets
 } from './db/schema.js';
+import { coverKey, type MediaStore, type StoredVideoMeta } from './media.js';
+import { parseJson } from './db/client.js';
 import { refreshDraftStatus } from './publish.js';
 
 function nextOccurrence(current: Date, intervalDays: number | null, now: Date) {
@@ -17,7 +19,7 @@ function nextOccurrence(current: Date, intervalDays: number | null, now: Date) {
 }
 
 /** Materialize due occurrences as ordinary drafts/targets; normal scheduler owns delivery and retries. */
-export async function runInstagramAutomations(db: AppDb, now = new Date()) {
+export async function runInstagramAutomations(db: AppDb, store: MediaStore, now = new Date()) {
 	const due = await db
 		.select()
 		.from(instagramAutomations)
@@ -70,6 +72,26 @@ export async function runInstagramAutomations(db: AppDb, now = new Date()) {
 			);
 		if (!activeConnections.length) continue;
 		const draftId = newId();
+		const coverBytes = automation.coverKey ? await store.get(automation.coverKey) : null;
+		if (automation.coverKey && !coverBytes) continue;
+		const mediaCopies = await Promise.all(
+			source.map(async (item) => {
+				if (!coverBytes || !item.mime.startsWith('video/')) return item;
+				if (!store.copy) throw new Error('Media store cannot copy videos for a custom cover');
+				const storageKey = `${Date.now()}-${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}.mp4`;
+				if (!(await store.copy(item.storageKey, storageKey)))
+					throw new Error('Could not copy selected video');
+				const meta = parseJson<StoredVideoMeta>(item.metaJson, {} as StoredVideoMeta);
+				meta.cover = { v: Date.now() };
+				try {
+					await store.put(coverKey(storageKey), coverBytes, 'image/jpeg');
+				} catch (err) {
+					await store.delete(storageKey).catch(() => {});
+					throw err;
+				}
+				return { ...item, storageKey, metaJson: JSON.stringify(meta) };
+			})
+		);
 		await db.insert(drafts).values({
 			id: draftId,
 			userId: automation.userId,
@@ -81,7 +103,7 @@ export async function runInstagramAutomations(db: AppDb, now = new Date()) {
 			updatedAt: now
 		});
 		await db.insert(draftMedia).values(
-			source.map((item, index) => ({
+			mediaCopies.map((item, index) => ({
 				id: newId(),
 				draftId,
 				storageKey: item.storageKey,

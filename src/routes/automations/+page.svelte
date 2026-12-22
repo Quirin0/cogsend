@@ -2,12 +2,14 @@
 	import { onMount } from 'svelte';
 	import { CalendarClock, Play, Plus, Trash2 } from '@lucide/svelte';
 	import type { LibraryFile } from '#lib/components/MediaLibrary.svelte';
-	import { coverUrl, thumbUrl } from '#lib/domain/media-layout.js';
+	import { coverUrl, mediaUrl, thumbUrl } from '#lib/domain/media-layout.js';
+	import VideoCover from '#lib/components/video/VideoCover.svelte';
 
 	type Automation = {
 		id: string;
 		connectionIds: string[];
 		storageKeys: string[];
+		coverKey?: string | null;
 		runAt: Date | string;
 		intervalDays: number | null;
 		active: boolean;
@@ -21,6 +23,14 @@
 	};
 	let automations = $state<Automation[]>([]);
 	let files = $state<LibraryFile[]>([]);
+	let folders = $state<Array<{ id: string; name: string }>>([]);
+	let folderFilter = $state('');
+	let next = $state<string | null>(null);
+	let loadingMedia = $state(false);
+	let coverKey = $state<string | null>(null);
+	let coverOpen = $state(false);
+	let coverBusy = $state(false);
+	let coverSource = $state('');
 	let instagram = $state<InstagramConnection[]>([]);
 	let selected = $state<string[]>([]);
 	let connectionIds = $state<string[]>([]);
@@ -32,28 +42,52 @@
 	let showForm = $state(false);
 	let uploading = $state(false);
 
+	async function loadMedia(reset = false) {
+		if (loadingMedia || (!reset && !next)) return;
+		loadingMedia = true;
+		try {
+			const params = new URLSearchParams({ limit: '24' });
+			if (folderFilter) params.set('folder', folderFilter);
+			if (!reset && next) params.set('before', next);
+			const response = await fetch(`/api/media?${params}`);
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error || 'Could not load media');
+			const incoming = (result.items ?? []).filter(
+				(item: LibraryFile) => item.mime.startsWith('image/') || item.mime.startsWith('video/')
+			);
+			const byKey = new Map((reset ? [] : files).map((item) => [item.storageKey, item]));
+			for (const item of incoming) byKey.set(item.storageKey, item);
+			files = [...byKey.values()];
+			next = result.next ?? null;
+		} finally {
+			loadingMedia = false;
+		}
+	}
 	async function load() {
-		const [automationRes, mediaRes, connRes] = await Promise.all([
+		const [automationRes, folderRes, connRes] = await Promise.all([
 			fetch('/api/automations'),
-			fetch('/api/media'),
+			fetch('/api/media/folders'),
 			fetch('/api/connections')
 		]);
-		const [a, m, c] = await Promise.all([automationRes.json(), mediaRes.json(), connRes.json()]);
-		if (!automationRes.ok || !mediaRes.ok || !connRes.ok)
-			throw new Error(a.error || m.error || c.error || 'Could not load automations');
+		const [a, f, c] = await Promise.all([automationRes.json(), folderRes.json(), connRes.json()]);
+		if (!automationRes.ok || !folderRes.ok || !connRes.ok)
+			throw new Error(a.error || f.error || c.error || 'Could not load automations');
 		automations = a.automations ?? [];
-		files = (m.items ?? []).filter(
-			(item: LibraryFile) => item.mime.startsWith('image/') || item.mime.startsWith('video/')
-		);
+		folders = f.folders ?? [];
 		instagram = (c.connections ?? []).filter(
-			(item: { platform: string; status: string }) =>
-				item.platform === 'instagram' && item.status === 'active'
+			(item: InstagramConnection) => item.platform === 'instagram' && item.status === 'active'
 		);
 		if (!connectionIds.length && instagram.length) connectionIds = [instagram[0].id];
+		await loadMedia(true);
 	}
 	function start(edit?: Automation) {
 		editing = edit?.id ?? null;
 		selected = edit ? [...edit.storageKeys] : [];
+		coverKey = edit?.coverKey ?? null;
+		folderFilter = '';
+		files = [];
+		next = null;
+		void loadMedia(true).catch((e) => (error = e.message));
 		connectionIds = edit?.connectionIds?.length
 			? [...edit.connectionIds]
 			: instagram[0]
@@ -114,6 +148,25 @@
 			uploading = false;
 		}
 	}
+	async function saveCover(blob: Blob, _atMs: number | null) {
+		if (!coverSource) return;
+		coverBusy = true;
+		try {
+			const response = await fetch('/api/automations/cover', {
+				method: 'POST',
+				headers: { 'content-type': 'image/jpeg' },
+				body: blob
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error || 'Could not save cover');
+			coverKey = result.key;
+			coverOpen = false;
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'Could not save cover';
+		} finally {
+			coverBusy = false;
+		}
+	}
 	async function save() {
 		busy = true;
 		error = '';
@@ -125,6 +178,7 @@
 					id: editing ?? undefined,
 					connectionIds,
 					storageKeys: selected,
+					coverKey,
 					runAt: new Date(runAt).toISOString(),
 					intervalDays: interval === 'daily' ? null : Number(interval)
 				})
@@ -191,7 +245,12 @@
 							checked={connectionIds.includes(account.id)}
 							onchange={() => toggleConnection(account.id)}
 						/>
-						{account.displayName || account.handle || account.id}
+						<span
+							><span class="block">{account.displayName || account.handle || account.id}</span
+							>{#if account.handle}<span class="block text-xs font-normal text-stone-500"
+									>@{account.handle.replace(/^@/, '')}</span
+								>{/if}</span
+						>
 					</label>
 				{:else}
 					<p class="text-sm text-stone-500">Nenhum perfil Instagram ativo.</p>
@@ -211,6 +270,20 @@
 						/></label
 					>
 				</div>
+				<select
+					class="mb-3 w-full rounded-xl border p-3 text-sm"
+					bind:value={folderFilter}
+					onchange={() => {
+						files = [];
+						next = null;
+						void loadMedia(true).catch((e) => (error = e.message));
+					}}
+					aria-label="Filtrar por pasta"
+				>
+					<option value="">Todas as pastas</option><option value="__unfiled">Sem pasta</option>
+					{#each folders as folder (folder.id)}<option value={folder.id}>{folder.name}</option
+						>{/each}
+				</select>
 				<div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
 					{#each files as file (file.storageKey)}<button
 							class="relative overflow-hidden rounded-xl border-2 {selected.includes(
@@ -220,17 +293,46 @@
 								: 'border-transparent'}"
 							aria-pressed={selected.includes(file.storageKey)}
 							onclick={() => toggle(file.storageKey)}
-							><img
-								class="aspect-square w-full object-cover"
-								src={thumbUrl(file) || coverUrl(file) || ''}
-								alt={file.altText || 'Media'}
-							/>{#if selected.includes(file.storageKey)}<span
+							>{#if file.mime.startsWith('video/')}
+								{#if coverUrl(file)}<img
+										class="aspect-square w-full object-cover"
+										src={coverUrl(file) ?? ''}
+										alt=""
+										loading="lazy"
+										decoding="async"
+									/>{:else}<video
+										class="aspect-square w-full bg-stone-900 object-cover"
+										src={mediaUrl(file)}
+										muted
+										playsinline
+										preload="none"
+										tabindex="-1"
+										aria-hidden="true"
+									></video>{/if}
+								<span
+									class="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] text-white"
+									>Vídeo</span
+								>
+							{:else}<img
+									class="aspect-square w-full object-cover"
+									src={thumbUrl(file)}
+									alt={file.altText || 'Media'}
+									loading="lazy"
+									decoding="async"
+								/>{/if}
+							{#if selected.includes(file.storageKey)}<span
 									class="absolute top-1 right-1 rounded-full bg-stone-900 px-2 text-xs text-white"
 									>✓</span
 								>{/if}</button
 						>{/each}
 				</div>
-				{#if !files.length}<p class="text-sm text-stone-500">
+				{#if next}<button
+						class="mt-3 rounded-full border px-4 py-2 text-sm"
+						disabled={loadingMedia}
+						onclick={() => void loadMedia().catch((e) => (error = e.message))}
+						>{loadingMedia ? 'Carregando…' : 'Carregar mais mídias'}</button
+					>{/if}
+				{#if !files.length && !loadingMedia}<p class="text-sm text-stone-500">
 						Nenhuma mídia na biblioteca ainda. Envie fotos ou vídeos ao criar um post primeiro.
 					</p>{/if}
 			</div>
@@ -249,6 +351,28 @@
 					></label
 				>
 			</div>
+			{#if selected.some((key) => files
+					.find((file) => file.storageKey === key)
+					?.mime.startsWith('video/'))}
+				<div class="flex flex-wrap items-center gap-2">
+					<button
+						type="button"
+						class="rounded-full border px-4 py-2 text-sm font-bold"
+						onclick={() => {
+							coverSource =
+								selected.find((key) =>
+									files.find((file) => file.storageKey === key)?.mime.startsWith('video/')
+								) ?? '';
+							coverOpen = true;
+						}}>Capa para todos os vídeos (opcional)</button
+					>
+					{#if coverKey}<span class="text-xs text-stone-500">Capa definida</span><button
+							type="button"
+							class="text-xs underline"
+							onclick={() => (coverKey = null)}>Remover capa</button
+						>{/if}
+				</div>
+			{/if}
 			<p class="text-xs text-stone-500">
 				As mídias selecionadas serão publicadas juntas como uma publicação do Instagram, novamente
 				em cada intervalo.
@@ -259,6 +383,20 @@
 				onclick={save}>{busy ? 'Salvando…' : 'Salvar automação'}</button
 			>
 		</section>
+		{#if coverOpen}
+			<VideoCover
+				open={coverOpen}
+				src={mediaUrl({ storageKey: coverSource })}
+				hasCover={false}
+				busy={coverBusy}
+				onSave={saveCover}
+				onRemove={() => {
+					coverKey = null;
+					coverOpen = false;
+				}}
+				onClose={() => (coverOpen = false)}
+			/>
+		{/if}
 	{/if}
 	{#if automations.length}
 		<div class="space-y-3">

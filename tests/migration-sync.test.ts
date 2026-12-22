@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { delimiter, join } from 'node:path';
 import {
 	chmodSync,
 	cpSync,
@@ -10,7 +11,6 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createClient } from '@libsql/client';
 import { INIT_SQL } from '#lib/server/db/init-sql.js';
@@ -198,16 +198,15 @@ describe('db:migrate wrapper', () => {
 		cpSync(join(process.cwd(), 'drizzle'), join(created, 'drizzle'), { recursive: true });
 		// Records every call; answers the introspection query with the state of a
 		// bootstrapped database and everything else with an empty result.
-		writeFileSync(
-			join(bin, 'npx'),
-			`#!/usr/bin/env node
+		const npxShim = `#!/usr/bin/env node
 const { appendFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(join(created, 'calls.log'))}, JSON.stringify(args) + '\\n');
 if (args.includes('--json')) { process.stdout.write(${JSON.stringify(payload)}); process.exit(0); }
 process.exit(0);
-`
-		);
+`;
+		writeFileSync(join(bin, 'npx'), npxShim);
+		writeFileSync(join(bin, 'npx-script.js'), npxShim);
 		chmodSync(join(bin, 'npx'), 0o755);
 
 		const result = spawnSync(
@@ -215,11 +214,17 @@ process.exit(0);
 			[join(process.cwd(), 'scripts/migrate-remote.mjs')],
 			{
 				cwd: created,
+				windowsHide: true,
 				encoding: 'utf8',
-				env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+				env: {
+					...process.env,
+					COGSEND_WRANGLER_EXECUTABLE: process.execPath,
+					COGSEND_WRANGLER_SHIM: join(bin, 'npx-script.js'),
+					PATH: `${bin}${delimiter}${process.env.PATH}`
+				}
 			}
 		);
-		expect(result.status).toBe(0);
+		expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
 		const calls = readFileSync(join(created, 'calls.log'), 'utf8')
 			.trim()
 			.split('\n')
@@ -263,49 +268,25 @@ describe('npm run setup', () => {
 		writeFileSync(join(bin, 'npm'), '#!/bin/sh\nexit 0\n');
 		chmodSync(join(bin, 'npm'), 0o755);
 		const payload = JSON.stringify([{ results: [rowFor(state)], success: true, meta: {} }]);
-		writeFileSync(
-			join(bin, 'npx'),
-			`#!/usr/bin/env node
+		const npxSetupShim = `#!/usr/bin/env node
 const { appendFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(join(created, 'calls.log'))}, JSON.stringify(args) + '\\n');
-if (args.includes('whoami')) {
-	console.log(JSON.stringify({ loggedIn: true, email: 'me@example.com', accounts: [{ name: 'Acme' }] }));
-	process.exit(0);
-}
-if (args.includes('secret') && args.includes('list')) {
-	console.log(JSON.stringify([{ name: 'APP_ENCRYPTION_KEY' }]));
-	process.exit(0);
-}
-if (args.includes('d1') && args.includes('list')) {
-	console.log(JSON.stringify([{ name: 'cogsend', uuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }]));
-	process.exit(0);
-}
+if (args.includes('whoami')) { console.log(JSON.stringify({ loggedIn: true, email: 'me@example.com', accounts: [{ name: 'Acme' }] })); process.exit(0); }
+if (args.includes('secret') && args.includes('list')) { console.log(JSON.stringify([{ name: 'APP_ENCRYPTION_KEY' }])); process.exit(0); }
+if (args.includes('d1') && args.includes('list')) { console.log(JSON.stringify([{ name: 'cogsend', uuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }])); process.exit(0); }
 if (args.includes('d1') && args.includes('execute')) {
-	const sql = args[args.indexOf('--command') + 1] || '';
-	if (sql.includes('pragma_table_info')) {
-		process.stdout.write(${JSON.stringify(payload)});
-		process.exit(0);
-	}
-	// An account that is already there and already has an authenticator: the
-	// re-run case, which must leave the login alone and say so.
-	if (sql.startsWith('SELECT email')) {
-		console.log(JSON.stringify([{ results: [{ email: 'me@example.com', totp_enabled: 1 }], success: true, meta: {} }]));
-		process.exit(0);
-	}
-	console.log(JSON.stringify([{ results: [], success: true, meta: {} }]));
-	process.exit(0);
+ const sql = args[args.indexOf('--command') + 1] || '';
+ if (sql.includes('pragma_table_info')) { process.stdout.write(${JSON.stringify(payload)}); process.exit(0); }
+ if (sql.startsWith('SELECT email')) { console.log(JSON.stringify([{ results: [{ email: 'me@example.com', totp_enabled: 1 }], success: true, meta: {} }])); process.exit(0); }
+ console.log(JSON.stringify([{ results: [], success: true, meta: {} }])); process.exit(0);
 }
-if (args.includes('r2') && args.includes('create')) {
-	// The re-run case: the bucket is already there, and Cloudflare says so with
-	// a red ERROR block (code 10004).
-	console.error('ERROR A request to the Cloudflare API (/accounts/x/r2/buckets) failed.\\n  The bucket you tried to create already exists, and you own it. [code: 10004]');
-	process.exit(1);
-}
+if (args.includes('r2') && args.includes('create')) { console.error('ERROR bucket already exists [code: 10004]'); process.exit(1); }
 if (args.includes('deploy')) { console.log('Deployed sent https://cogsend.invalid'); process.exit(0); }
 process.exit(0);
-`
-		);
+`;
+		writeFileSync(join(bin, 'npx'), npxSetupShim);
+		writeFileSync(join(bin, 'npx-script.js'), npxSetupShim);
 		chmodSync(join(bin, 'npx'), 0o755);
 
 		const result = spawnSync(
@@ -320,10 +301,15 @@ process.exit(0);
 			{
 				cwd: created,
 				encoding: 'utf8',
-				env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+				env: {
+					...process.env,
+					COGSEND_WRANGLER_EXECUTABLE: process.execPath,
+					COGSEND_WRANGLER_SHIM: join(bin, 'npx-script.js'),
+					PATH: `${bin}${delimiter}${process.env.PATH}`
+				}
 			}
 		);
-		expect(result.status).toBe(0);
+		expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
 		const calls = readFileSync(join(created, 'calls.log'), 'utf8')
 			.trim()
 			.split('\n')
