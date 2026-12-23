@@ -11,6 +11,7 @@
 		BookOpenText,
 		PenLine,
 		Calendar,
+		Images,
 		Users,
 		ChartColumn
 	} from '@lucide/svelte';
@@ -267,6 +268,18 @@
 								<span class="ml-auto h-2 w-2 rounded-full bg-red-500" aria-hidden="true"></span>
 								<span class="sr-only">— a post failed to publish</span>
 							{/if}
+						</a>
+						<a
+							href="/gallery"
+							class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors {page.url.pathname.startsWith(
+								'/gallery'
+							)
+								? 'bg-stone-900 text-white shadow-md'
+								: 'text-stone-600 hover:bg-stone-50 hover:text-stone-900'}"
+							onclick={() => (showWorkspaceDropdown = false)}
+							role="menuitem"
+						>
+							<Images class="h-4 w-4" /> Galeria
 						</a>
 						<a
 							href="/automations"

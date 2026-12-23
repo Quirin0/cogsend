@@ -306,11 +306,12 @@
 										src={mediaUrl(file)}
 										muted
 										playsinline
-										controls
-										onclick={(event) => event.stopPropagation()}
 										autoplay
 										preload="auto"
 										aria-label="Prévia do vídeo"
+										onloadeddata={(event) => {
+											void event.currentTarget.play().catch(() => {});
+										}}
 									></video>{:else if coverUrl(file)}<img
 										class="aspect-square w-full object-cover"
 										src={coverUrl(file) ?? ''}

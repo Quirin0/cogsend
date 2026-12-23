@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
-import { mediaFolders } from '#lib/server/db/schema.js';
+import { instagramAutomations, mediaFolders } from '#lib/server/db/schema.js';
 import { handleError, ok } from '#lib/server/http.js';
 import {
 	LIBRARY_PAGE_LIMIT,
@@ -30,13 +30,31 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 				.limit(1);
 			if (!owned.length) throw Object.assign(new Error('Folder not found'), { status: 404 });
 		}
-		return ok(
-			await listMediaLibrary(locals.db, user.id, {
-				limit,
-				before,
-				folderId: folder === '__unfiled' ? null : folder || undefined
-			})
-		);
+		const result = await listMediaLibrary(locals.db, user.id, {
+			limit,
+			before,
+			folderId: folder === '__unfiled' ? null : folder || undefined
+		});
+		const usedByAutomation = new Set<string>();
+		const automations = await locals.db
+			.select({ storageKeys: instagramAutomations.storageKeys })
+			.from(instagramAutomations)
+			.where(eq(instagramAutomations.userId, user.id));
+		for (const automation of automations) {
+			try {
+				for (const key of JSON.parse(automation.storageKeys) as unknown[])
+					if (typeof key === 'string') usedByAutomation.add(key);
+			} catch {
+				continue;
+			}
+		}
+		return ok({
+			...result,
+			items: result.items.map((item) => ({
+				...item,
+				usedByAutomation: usedByAutomation.has(item.storageKey)
+			}))
+		});
 	} catch (err) {
 		return handleError(err);
 	}
