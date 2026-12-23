@@ -13,6 +13,7 @@
 		Calendar,
 		Images,
 		ShieldCheck,
+		UsersRound,
 		Users,
 		ChartColumn
 	} from '@lucide/svelte';
@@ -294,6 +295,18 @@
 						>
 							<ShieldCheck class="h-4 w-4" /> Limpar metadados
 						</a>
+						{#if data.isAdmin}
+							<a
+								href="/admin"
+								class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors {page.url.pathname.startsWith(
+									'/admin'
+								)
+									? 'bg-stone-900 text-white shadow-md'
+									: 'text-stone-600 hover:bg-stone-50 hover:text-stone-900'}"
+								onclick={() => (showWorkspaceDropdown = false)}
+								role="menuitem"><UsersRound class="h-4 w-4" /> Administração</a
+							>
+						{/if}
 						<a
 							href="/automations"
 							class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors {page

@@ -22,6 +22,7 @@ const envSchema = z.object({
 	// the Worker has to hold it, such as an external tick pinger.
 	SCHEDULER_SECRET: z.string().min(32).optional(),
 	API_TOKEN: z.string().min(16).optional(),
+	ADMIN_EMAILS: z.string().optional(),
 	// Local-dev convenience: skip the 2FA enrollment/verify dance. Honored only
 	// when the resolved URL is localhost (see readAppEnv) so it can never leak
 	// to prod — a localhost APP_URL on a real host resolves to that host.
@@ -148,6 +149,7 @@ export async function envFromPlatform(
 		AUTH_SECRET: asString(platformEnv?.AUTH_SECRET) ?? fallback.AUTH_SECRET,
 		SCHEDULER_SECRET: asString(platformEnv?.SCHEDULER_SECRET) ?? fallback.SCHEDULER_SECRET,
 		API_TOKEN: asString(platformEnv?.API_TOKEN) ?? fallback.API_TOKEN,
+		ADMIN_EMAILS: asString(platformEnv?.ADMIN_EMAILS) ?? fallback.ADMIN_EMAILS,
 		LINKEDIN_CLIENT_ID: asString(platformEnv?.LINKEDIN_CLIENT_ID) ?? fallback.LINKEDIN_CLIENT_ID,
 		LINKEDIN_CLIENT_SECRET:
 			asString(platformEnv?.LINKEDIN_CLIENT_SECRET) ?? fallback.LINKEDIN_CLIENT_SECRET,

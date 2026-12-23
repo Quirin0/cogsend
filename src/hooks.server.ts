@@ -335,6 +335,26 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return deny(path, 403, { error: 'Origin mismatch' }, secureRequest);
 	}
 
+	const adminEmails = new Set(
+		(appEnv.ADMIN_EMAILS ?? '')
+			.split(',')
+			.map((email) => email.trim().toLowerCase())
+			.filter(Boolean)
+	);
+	const isAdmin = Boolean(
+		event.locals.user && adminEmails.has(event.locals.user.email.toLowerCase())
+	);
+	if (event.locals.user && !isAdmin) {
+		const account = await first(
+			db.select({ bannedAt: users.bannedAt }).from(users).where(eq(users.id, event.locals.user.id))
+		);
+		if (account?.bannedAt && path !== '/api/auth/logout' && path !== '/api/auth/me') {
+			if (path.startsWith('/api/'))
+				return deny(path, 403, { error: 'This account is suspended' }, secureRequest);
+			return deny(path, 303, { error: 'This account is suspended' }, secureRequest, '/login');
+		}
+	}
+
 	// Scheduler bypass: SCHEDULER_SECRET (preferred) or API_TOKEN. AUTH_SECRET
 	// signs sessions/challenges and must never be accepted on the wire here.
 	//

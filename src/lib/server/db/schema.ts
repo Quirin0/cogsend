@@ -7,6 +7,8 @@ export const users = sqliteTable(
 		email: text('email').notNull(),
 		passwordHash: text('password_hash').notNull(),
 		displayName: text('display_name'),
+		bannedAt: integer('banned_at', { mode: 'timestamp_ms' }),
+		banReason: text('ban_reason'),
 		timezone: text('timezone').notNull().default('UTC'),
 		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),

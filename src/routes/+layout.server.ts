@@ -9,6 +9,13 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		user: locals.user,
 		displayName: locals.user?.displayName ?? null,
 		profilePictureUrl: locals.user?.profilePictureUrl ?? '',
-		appName: storedAppName ?? locals.env.APP_NAME
+		appName: storedAppName ?? locals.env.APP_NAME,
+		isAdmin: Boolean(
+			locals.user &&
+			(locals.env.ADMIN_EMAILS ?? '')
+				.split(',')
+				.map((email) => email.trim().toLowerCase())
+				.includes(locals.user.email.toLowerCase())
+		)
 	};
 };

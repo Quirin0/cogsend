@@ -161,6 +161,8 @@ export function satisfiedMigrations(state) {
 		['0006_oauth_pending_fk.sql', idx('oauth_pending', 'oauth_pending_user_idx')],
 		['0007_api_keys.sql', tables.has('api_keys')],
 		['0008_display_name.sql', col('users', 'display_name')],
+		['0024_user_bans.sql', all(col('users', 'banned_at'), col('users', 'ban_reason'))],
+		['0024_user_bans.sql', all(col('users', 'banned_at'), col('users', 'ban_reason'))],
 		[
 			'0009_publish_targets_conn_status_idx.sql',
 			idx('publish_targets', 'publish_targets_conn_status_idx')
@@ -204,7 +206,8 @@ export function satisfiedMigrations(state) {
 		[
 			'0022_instagram_automation_cover.sql',
 			all(tables.has('instagram_automations'), col('instagram_automations', 'cover_key'))
-		]
+		],
+		['0023_instagram_automation_name.sql', col('instagram_automations', 'name')]
 	]
 		.filter(([, ok]) => ok)
 		.map(([name]) => String(name));

@@ -1,7 +1,7 @@
 import { fnv1a } from '#lib/domain/hash.js';
 import { rawBinding } from '../budget';
 
-/** Bootstrap DDL for first request. Squashed to latest: 0001 + 0002 + 0004-final + 0005 + 0007 + 0008 + 0009 + 0010 + 0012 + 0014 + 0015 + 0016 + 0017 + 0018 + 0019 + 0020 + 0021 + 0022 (+ 0003 transient). Keep in lockstep with drizzle/*.sql; `tests/schema-bootstrap.test.ts` fails when an index a migration creates is missing here. */
+/** Bootstrap DDL for first request. Squashed to latest: 0001 + 0002 + 0004-final + 0005 + 0007 + 0008 + 0009 + 0010 + 0012 + 0014 + 0015 + 0016 + 0017 + 0018 + 0019 + 0020 + 0021 + 0022 + 0023 + 0024 (+ 0003 transient). Keep in lockstep with drizzle/*.sql; `tests/schema-bootstrap.test.ts` fails when an index a migration creates is missing here. */
 export const INIT_SQL = `
 CREATE TABLE IF NOT EXISTS \`users\` (
 	\`id\` text PRIMARY KEY NOT NULL,
@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS \`users\` (
 	\`totp_enrolled_at\` integer,
 	\`totp_last_step\` integer,
 	\`settings_json\` text,
-	\`display_name\` text
+	\`display_name\` text,
+	\`banned_at\` integer,
+	\`ban_reason\` text
 );
 CREATE UNIQUE INDEX IF NOT EXISTS \`users_email_uq\` ON \`users\` (\`email\`);
 
@@ -333,7 +335,9 @@ const COLUMN_BACKFILLS: Array<{ table: string; columns: { name: string; ddl: str
 			{ name: 'totp_enrolled_at', ddl: 'totp_enrolled_at integer' },
 			{ name: 'totp_last_step', ddl: 'totp_last_step integer' },
 			{ name: 'settings_json', ddl: 'settings_json text' },
-			{ name: 'display_name', ddl: 'display_name text' }
+			{ name: 'display_name', ddl: 'display_name text' },
+			{ name: 'banned_at', ddl: 'banned_at integer' },
+			{ name: 'ban_reason', ddl: 'ban_reason text' }
 		]
 	},
 	{
