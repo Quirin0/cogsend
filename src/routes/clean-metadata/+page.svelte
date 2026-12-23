@@ -28,14 +28,19 @@
 		if (files.length !== list.length) addLog('Arquivos que não são vídeo foram ignorados.');
 		jobs = files.map((file, index) => ({ file, name: file.name, status: 'Na fila', progress: 0 }));
 		busy = true;
+		let ffmpeg: import('@ffmpeg/ffmpeg').FFmpeg | null = null;
 		try {
 			const [{ FFmpeg }, { fetchFile }, { default: JSZip }] = await Promise.all([
 				import('@ffmpeg/ffmpeg'),
 				import('@ffmpeg/util'),
 				import('jszip')
 			]);
-			const ffmpeg = new FFmpeg();
-			ffmpeg.on('log', ({ message }) => addLog(message));
+			ffmpeg = new FFmpeg();
+			let ffmpegMessages: string[] = [];
+			ffmpeg.on('log', ({ message }) => {
+				ffmpegMessages = [...ffmpegMessages.slice(-39), message];
+				addLog(message);
+			});
 			ffmpeg.on('progress', ({ progress }) => {
 				const active = jobs.findIndex((job) => job.status === 'Processando');
 				if (active >= 0)
@@ -53,7 +58,9 @@
 					job.file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_') ||
 					`video_${index + 1}`;
 				const output = `limpos/Dia_${Math.floor(index / 10) + 1}/${index + 1}_${stem}_LIMPO.mp4`;
-				const input = `entrada_${index}.bin`;
+				const extension = job.file.name.match(/\.([^.]+)$/)?.[1]?.toLowerCase() || 'mp4';
+				const input = `entrada_${index}.${extension}`;
+				ffmpegMessages = [];
 				jobs[index] = { ...job, name: output, status: 'Processando', progress: 0 };
 				addLog(`Processando ${job.file.name} → ${output}`);
 				await ffmpeg.writeFile(input, await fetchFile(job.file));
@@ -103,7 +110,12 @@
 					output
 				]);
 				await ffmpeg.deleteFile(input);
-				if (code !== 0) throw new Error(`FFmpeg falhou em ${job.file.name} (código ${code}).`);
+				if (code !== 0) {
+					const details = ffmpegMessages.slice(-8).join(' | ');
+					throw new Error(
+						`FFmpeg falhou em ${job.file.name} (código ${code}).${details ? ` Detalhes: ${details}` : ''}`
+					);
+				}
 				const data = await ffmpeg.readFile(output);
 				zip.file(output, data as Uint8Array);
 				await ffmpeg.deleteFile(output);
@@ -125,6 +137,11 @@
 			error = err instanceof Error ? err.message : 'Falha ao limpar os metadados.';
 			addLog(`ERRO: ${error}`);
 		} finally {
+			try {
+				await ffmpeg?.terminate();
+			} catch {
+				// The worker may already have exited after a failed conversion.
+			}
 			busy = false;
 		}
 	}
