@@ -2,8 +2,9 @@ import { count, desc, eq, sql } from 'drizzle-orm';
 import { normalizeEmail, emailProblem, passwordProblem } from '#lib/domain/credentials.js';
 import { deleteMediaObjects } from '#lib/server/media.js';
 import type { RequestHandler } from './$types';
-import { requireAdmin } from '#lib/server/admin.js';
+import { ADMIN_USER_SETTING, isAdmin } from '#lib/server/admin.js';
 import {
+	appSettings,
 	connections,
 	draftMedia,
 	drafts,
@@ -16,7 +17,15 @@ import { requireUser } from '#lib/server/require.js';
 
 export const GET: RequestHandler = async ({ locals }) => {
 	try {
-		const admin = requireAdmin(requireUser(locals.user), locals.env.ADMIN_EMAILS);
+		const user = requireUser(locals.user);
+		if (!(await isAdmin(locals.db, user, locals.env.ADMIN_EMAILS))) {
+			const row = await locals.db.select({ id: users.id }).from(users).limit(2);
+			return ok({
+				needsSetup: !locals.env.ADMIN_EMAILS?.trim() && row.length > 0,
+				noAccounts: !locals.env.ADMIN_EMAILS?.trim() && row.length === 0
+			});
+		}
+		const admin = user;
 		const rows = await locals.db
 			.select({
 				id: users.id,
@@ -71,7 +80,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	try {
-		requireAdmin(requireUser(locals.user), locals.env.ADMIN_EMAILS);
+		const currentUser = requireUser(locals.user);
 		const body = (await request.json().catch(() => null)) as {
 			userId?: string;
 			action?: string;
@@ -79,6 +88,33 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			email?: string;
 			displayName?: string | null;
 		} | null;
+		if (body?.action === 'claim-admin') {
+			if (locals.env.ADMIN_EMAILS?.trim())
+				return fail('A administração já é controlada pela configuração da instalação', 403);
+			const existingAdmin = await locals.db
+				.select({ value: appSettings.value })
+				.from(appSettings)
+				.where(eq(appSettings.key, ADMIN_USER_SETTING))
+				.limit(1);
+			if (existingAdmin.length) return fail('A administração inicial já foi configurada', 409);
+			const totalUsers = await locals.db.select({ id: users.id }).from(users).limit(2);
+			if (totalUsers.length !== 1 || totalUsers[0].id !== currentUser.id)
+				return fail('A configuração inicial só pode ser feita pela única conta existente', 403);
+			await locals.db
+				.insert(appSettings)
+				.values({ key: ADMIN_USER_SETTING, value: currentUser.id, updatedAt: new Date() })
+				.onConflictDoNothing();
+			const claimed = await locals.db
+				.select({ value: appSettings.value })
+				.from(appSettings)
+				.where(eq(appSettings.key, ADMIN_USER_SETTING))
+				.limit(1);
+			if (claimed[0]?.value !== currentUser.id)
+				return fail('A administração inicial já foi configurada', 409);
+			return ok({ ok: true });
+		}
+		if (!(await isAdmin(locals.db, currentUser, locals.env.ADMIN_EMAILS)))
+			return fail('Acesso negado', 403);
 		if (body?.action === 'create') {
 			const email = normalizeEmail(body.email ?? '');
 			const problem = emailProblem(email);
@@ -96,22 +132,20 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			if (existing.length) return fail('An account with this email already exists', 409);
 			const now = new Date();
 			const id = newId();
-			await locals.db
-				.insert(users)
-				.values({
-					id,
-					email,
-					passwordHash: await hashPassword(password),
-					displayName: body.displayName?.trim().slice(0, 80) || null,
-					timezone: 'UTC',
-					createdAt: now,
-					updatedAt: now,
-					totpEnabled: false,
-					totpSecretEnc: null,
-					totpEnrolledAt: null,
-					totpLastStep: null,
-					settingsJson: null
-				});
+			await locals.db.insert(users).values({
+				id,
+				email,
+				passwordHash: await hashPassword(password),
+				displayName: body.displayName?.trim().slice(0, 80) || null,
+				timezone: 'UTC',
+				createdAt: now,
+				updatedAt: now,
+				totpEnabled: false,
+				totpSecretEnc: null,
+				totpEnrolledAt: null,
+				totpLastStep: null,
+				settingsJson: null
+			});
 			return ok({ id, temporaryPassword: password });
 		}
 		if (body?.action === 'delete' && body.userId) {

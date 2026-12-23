@@ -1,5 +1,6 @@
 import type { LayoutServerLoad } from './$types';
 import { readStoredAppName } from '#lib/server/app-settings.js';
+import { isAdmin } from '#lib/server/admin.js';
 
 export const load: LayoutServerLoad = async ({ locals }) => {
 	// Name and photo ride along on the session read in hooks, so this load
@@ -10,12 +11,6 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		displayName: locals.user?.displayName ?? null,
 		profilePictureUrl: locals.user?.profilePictureUrl ?? '',
 		appName: storedAppName ?? locals.env.APP_NAME,
-		isAdmin: Boolean(
-			locals.user &&
-			(locals.env.ADMIN_EMAILS ?? '')
-				.split(',')
-				.map((email) => email.trim().toLowerCase())
-				.includes(locals.user.email.toLowerCase())
-		)
+		isAdmin: locals.user ? await isAdmin(locals.db, locals.user, locals.env.ADMIN_EMAILS) : false
 	};
 };

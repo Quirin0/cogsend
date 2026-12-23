@@ -2,6 +2,7 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { json } from '@sveltejs/kit';
 import { env as workerEnv, waitUntil } from 'cloudflare:workers';
 import { eq } from 'drizzle-orm';
+import { isAdmin } from '#lib/server/admin.js';
 import {
 	anySecretMatches,
 	extractBearerToken,
@@ -335,16 +336,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return deny(path, 403, { error: 'Origin mismatch' }, secureRequest);
 	}
 
-	const adminEmails = new Set(
-		(appEnv.ADMIN_EMAILS ?? '')
-			.split(',')
-			.map((email) => email.trim().toLowerCase())
-			.filter(Boolean)
-	);
-	const isAdmin = Boolean(
-		event.locals.user && adminEmails.has(event.locals.user.email.toLowerCase())
-	);
-	if (event.locals.user && !isAdmin) {
+	const isAdminAccount = await isAdmin(db, event.locals.user, appEnv.ADMIN_EMAILS);
+	if (event.locals.user && !isAdminAccount && !path.startsWith('/admin')) {
 		const account = await first(
 			db.select({ bannedAt: users.bannedAt }).from(users).where(eq(users.id, event.locals.user.id))
 		);

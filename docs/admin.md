@@ -2,9 +2,9 @@
 
 CogSend remains a single-instance deployment, but an operator may allow selected user accounts to administer all accounts in that installation. This is not an organization/tenant boundary.
 
-## Configure administrators
+## Configure the first administrator
 
-Set `ADMIN_EMAILS` to a comma-separated list of exact account emails, for example `operator@example.com`. Use a Worker variable or secret for the deployment; do not commit personal addresses in shared configuration. The account must first be created through the normal registration or setup flow. Matching is case-insensitive. Without this setting, no user can access the admin panel.
+Sign in to the only account registered on a fresh installation, then open `/admin`. The setup panel lets that account claim administrator access; the selection is stored in D1 and can only be claimed once. Create and register the intended admin account before allowing other users to register. If additional accounts already exist, the self-service setup is intentionally disabled; configure `ADMIN_EMAILS` as a comma-separated Worker variable or secret to recover/setup access. Explicit `ADMIN_EMAILS` configuration takes precedence as an additional allowlist.
 
 Administrators can open **Administration** from the workspace menu or visit `/admin`. The panel shows account counts, names and emails, connected profile names/handles/statuses, published-target count, drafts, media count and storage size, and automation counts. Account password hashes, provider tokens, API keys, post content, and media bytes are never shown.
 
