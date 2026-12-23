@@ -346,7 +346,13 @@ const COLUMN_BACKFILLS: Array<{ table: string; columns: { name: string; ddl: str
 		table: 'sessions',
 		columns: [{ name: 'mfa_verified', ddl: 'mfa_verified integer NOT NULL DEFAULT 0' }]
 	},
-	{ table: 'instagram_automations', columns: [{ name: 'cover_key', ddl: 'cover_key text' }] }
+	{
+		table: 'instagram_automations',
+		columns: [
+			{ name: 'cover_key', ddl: 'cover_key text' },
+			{ name: 'name', ddl: "name text NOT NULL DEFAULT ''" }
+		]
+	}
 ];
 
 /** Tables a database bootstrapped by an older release may be missing. */
@@ -355,6 +361,7 @@ CREATE TABLE IF NOT EXISTS instagram_automations (
 	id text PRIMARY KEY NOT NULL,
 	user_id text NOT NULL,
 	connection_id text NOT NULL,
+	name text NOT NULL DEFAULT '',
 	storage_keys text NOT NULL,
 	run_at integer NOT NULL,
 	interval_days integer,
@@ -440,6 +447,7 @@ CREATE TABLE IF NOT EXISTS instagram_automations (
 	id text PRIMARY KEY NOT NULL,
 	user_id text NOT NULL,
 	connection_id text NOT NULL,
+	name text NOT NULL DEFAULT '',
 	storage_keys text NOT NULL,
 	run_at integer NOT NULL,
 	interval_days integer,

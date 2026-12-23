@@ -54,6 +54,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			id?: string;
 			connectionIds?: string[];
 			connectionId?: string;
+			name?: string;
 			storageKeys?: string[];
 			coverKey?: string | null;
 			runAt?: string;
@@ -83,6 +84,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				.where(and(eq(instagramAutomations.id, body.id), eq(instagramAutomations.userId, user.id)));
 			return ok({ ok: true });
 		}
+		if (body.name !== undefined && (typeof body.name !== 'string' || body.name.length > 80))
+			throw Object.assign(new Error('Automation name must be 80 characters or fewer'), {
+				status: 400
+			});
 		if (
 			!Array.isArray(body.storageKeys) ||
 			body.storageKeys.some((key) => typeof key !== 'string' || key.length > 256) ||
@@ -169,6 +174,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			id,
 			userId: user.id,
 			connectionId: JSON.stringify(requestedConnectionIds),
+			name: body.name?.trim() ?? '',
 			storageKeys: JSON.stringify(keys),
 			coverKey: body.coverKey ?? null,
 			runAt: new Date(body.runAt),

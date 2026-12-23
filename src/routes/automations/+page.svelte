@@ -7,6 +7,7 @@
 
 	type Automation = {
 		id: string;
+		name: string;
 		connectionIds: string[];
 		storageKeys: string[];
 		coverKey?: string | null;
@@ -34,6 +35,7 @@
 	let instagram = $state<InstagramConnection[]>([]);
 	let selected = $state<string[]>([]);
 	let connectionIds = $state<string[]>([]);
+	let name = $state('');
 	let runAt = $state('');
 	let interval = $state('');
 	let editing = $state<string | null>(null);
@@ -83,6 +85,7 @@
 	}
 	function start(edit?: Automation) {
 		editing = edit?.id ?? null;
+		name = edit?.name ?? '';
 		selected = edit ? [...edit.storageKeys] : [];
 		coverKey = edit?.coverKey ?? null;
 		folderFilter = '';
@@ -177,6 +180,7 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
 					id: editing ?? undefined,
+					name: name.trim(),
 					connectionIds,
 					storageKeys: selected,
 					coverKey,
@@ -237,6 +241,15 @@
 				<h2 class="font-bold">{editing ? 'Editar automação' : 'Nova automação'}</h2>
 				<button class="text-sm underline" onclick={() => (showForm = false)}>Cancelar</button>
 			</div>
+			<label class="block text-sm font-semibold"
+				>Nome da automação (opcional)
+				<input
+					class="mt-1 block w-full rounded-xl border p-3"
+					bind:value={name}
+					maxlength="80"
+					placeholder="Ex.: Perfil principal — vídeos de viagem"
+				/>
+			</label>
 			<fieldset class="space-y-2">
 				<legend class="text-sm font-semibold">Perfis Instagram desta automação</legend>
 				{#each instagram as account (account.id)}
@@ -424,7 +437,8 @@
 					<div class="flex items-center gap-3">
 						<CalendarClock size={20} />
 						<div>
-							<p class="font-bold">
+							{#if item.name}<p class="font-bold">{item.name}</p>{/if}
+							<p class={item.name ? 'text-xs text-stone-500' : 'font-bold'}>
 								{item.storageKeys.length} mídias · {item.connectionIds.length} perfis · {item.intervalDays
 									? `a cada ${item.intervalDays} dia(s)`
 									: 'todos os dias'} · {item.active ? 'Ativa' : 'Pausada'}
