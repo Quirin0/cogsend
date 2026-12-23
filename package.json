@@ -79,10 +79,13 @@
 		"wrangler": "^4.163.0"
 	},
 	"dependencies": {
+		"@ffmpeg/ffmpeg": "^0.13.0",
+		"@ffmpeg/util": "^0.13.0",
 		"@lucide/svelte": "^1.45.0",
 		"@modelcontextprotocol/server": "^2.0.0",
 		"date-fns": "^4.4.0",
 		"drizzle-orm": "^0.45.2",
+		"jszip": "^3.10.2",
 		"mediabunny": "^1.61.6",
 		"tlds": "^1.261.0",
 		"uqr": "^0.1.3",

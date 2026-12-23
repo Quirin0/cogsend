@@ -150,6 +150,10 @@ function noiseFilter(target) {
  * @returns {Promise<{ status: number, output: string }>}
  */
 function runWrangler(wranglerArgs, { capture = false, quiet = false, timeoutMs = 0 } = {}) {
+	const executable = process.env.COGSEND_WRANGLER_EXECUTABLE || 'npx';
+	const prefixArgs = process.env.COGSEND_WRANGLER_EXECUTABLE
+		? [process.env.COGSEND_WRANGLER_SHIM]
+		: ['wrangler'];
 	/** Kill a run that overstays, and report it like any other failure. */
 	const withTimeout = (child, settle) => {
 		if (!timeoutMs) return;
@@ -162,7 +166,7 @@ function runWrangler(wranglerArgs, { capture = false, quiet = false, timeoutMs =
 
 	if (!capture && !quiet) {
 		return new Promise((resolve) => {
-			const child = spawn('npx', ['wrangler', ...wranglerArgs], { stdio: 'inherit' });
+			const child = spawn(executable, [...prefixArgs, ...wranglerArgs], { stdio: 'inherit' });
 			child.on('error', (err) => {
 				process.stderr.write(`could not run wrangler: ${err.message}\n`);
 				resolve({ status: 1, output: '' });
@@ -177,7 +181,7 @@ function runWrangler(wranglerArgs, { capture = false, quiet = false, timeoutMs =
 			settled = true;
 			resolve(value);
 		};
-		const child = spawn('npx', ['wrangler', ...wranglerArgs], {
+		const child = spawn(executable, [...prefixArgs, ...wranglerArgs], {
 			stdio: ['inherit', 'pipe', 'pipe']
 		});
 		withTimeout(child, settle);

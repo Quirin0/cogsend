@@ -12,6 +12,7 @@
 		PenLine,
 		Calendar,
 		Images,
+		ShieldCheck,
 		Users,
 		ChartColumn
 	} from '@lucide/svelte';
@@ -280,6 +281,18 @@
 							role="menuitem"
 						>
 							<Images class="h-4 w-4" /> Galeria
+						</a>
+						<a
+							href="/clean-metadata"
+							class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-bold transition-colors {page.url.pathname.startsWith(
+								'/clean-metadata'
+							)
+								? 'bg-stone-900 text-white shadow-md'
+								: 'text-stone-600 hover:bg-stone-50 hover:text-stone-900'}"
+							onclick={() => (showWorkspaceDropdown = false)}
+							role="menuitem"
+						>
+							<ShieldCheck class="h-4 w-4" /> Limpar metadados
 						</a>
 						<a
 							href="/automations"
