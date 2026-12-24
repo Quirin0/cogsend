@@ -158,9 +158,8 @@
 					Cadastre uma conta primeiro e entre nela para configurar o administrador.
 				</p>
 			{:else}<p>
-					Esta instalação ainda não tem administrador salvo. A configuração só é permitida quando
-					sua conta é a única conta cadastrada. Depois de confirmar, somente esta conta terá acesso
-					administrativo.
+					Esta instalação ainda não tem administrador salvo. A conta conectada será definida como
+					administradora. Depois de confirmar, somente esta conta terá acesso administrativo.
 				</p>
 				<button
 					class="rounded-xl bg-stone-900 px-4 py-2 font-bold text-white"

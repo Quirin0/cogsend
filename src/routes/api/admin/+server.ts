@@ -97,9 +97,6 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				.where(eq(appSettings.key, ADMIN_USER_SETTING))
 				.limit(1);
 			if (existingAdmin.length) return fail('A administração inicial já foi configurada', 409);
-			const totalUsers = await locals.db.select({ id: users.id }).from(users).limit(2);
-			if (totalUsers.length !== 1 || totalUsers[0].id !== currentUser.id)
-				return fail('A configuração inicial só pode ser feita pela única conta existente', 403);
 			await locals.db
 				.insert(appSettings)
 				.values({ key: ADMIN_USER_SETTING, value: currentUser.id, updatedAt: new Date() })
