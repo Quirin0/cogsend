@@ -9,6 +9,7 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -53,6 +54,7 @@ describe('npm run secrets:put', () => {
 		const created = mkdtempSync(join(tmpdir(), 'cogsend-secrets-'));
 		dir = created;
 		writeFileSync(join(created, '.dev.vars'), devVars);
+		mkdirSync(join(created, 'scripts'));
 		if (deployedTo) {
 			writeFileSync(join(created, 'wrangler.jsonc'), JSON.stringify({ name: 'cogsend' }));
 			mkdirSync(join(created, '.wrangler'));
@@ -101,7 +103,7 @@ process.stdin.resume();
 			{
 				cwd: created,
 				encoding: 'utf8',
-				env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+				env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }
 			}
 		);
 		const log = join(created, 'calls.log');

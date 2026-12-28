@@ -11,6 +11,7 @@ import {
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -124,7 +125,7 @@ function runSetup(
 	return new Promise((resolve) => {
 		const child = spawn(process.execPath, [join(root, 'scripts/setup.mjs'), '--yes', ...args], {
 			cwd: root,
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CLOUDFLARE_API_BASE_URL: base },
+			env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, CLOUDFLARE_API_BASE_URL: base },
 			stdio: ['ignore', 'pipe', 'pipe']
 		});
 		let stdout = '';

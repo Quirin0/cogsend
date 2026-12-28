@@ -17,7 +17,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const stored = await storedZernioKeys({ db: locals.db, env: locals.env, userId: user.id });
 		const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim()
 			? body.apiKey.trim()
-			: stored.find((key) => `z_${key.slice(-6)}` === body.integrationId) ?? '';
+			: stored.find((key) => `z_${key.slice(-6)}` === body.integrationId) ?? (stored.length === 1 ? stored[0] : '');
 		if (!apiKey) return handleError(Object.assign(new Error('Choose a Zernio integration or enter an API key'), { status: 400 }));
 		// Listing is read-only, so a read-only key sails through it and would
 		// only fail at publish time; the probe says so here, before an import.

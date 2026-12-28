@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Ban, RefreshCw, ShieldCheck } from '@lucide/svelte';
+	import SocialIcon from '#lib/components/SocialIcon.svelte';
+	import { Ban, CheckCircle2, CircleAlert, RefreshCw, ShieldCheck, XCircle } from '@lucide/svelte';
 	type Account = {
 		id: string;
 		email: string;
@@ -39,6 +40,22 @@
 				.includes(search.toLowerCase())
 		)
 	);
+	function connectionStatus(status: string) {
+		const normalized = status.toLowerCase();
+		if (['active', 'connected', 'healthy'].includes(normalized))
+			return {
+				label: 'Conectada',
+				className: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+				tone: 'good'
+			};
+		if (['expired', 'error', 'failed', 'revoked', 'disconnected'].includes(normalized))
+			return { label: 'Atenção', className: 'bg-red-50 text-red-700 ring-red-200', tone: 'bad' };
+		return {
+			label: status,
+			className: 'bg-amber-50 text-amber-800 ring-amber-200',
+			tone: 'unknown'
+		};
+	}
 	async function load() {
 		loading = true;
 		error = '';
@@ -151,13 +168,11 @@
 		>
 	</header>
 	{#if error}<p class="rounded-xl bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>{/if}
-	{#if needsSetup}
-		<section class="space-y-3 rounded-2xl border bg-white p-6">
+	{#if needsSetup}<section class="space-y-3 rounded-2xl border bg-white p-6">
 			<h2 class="text-xl font-bold">Configuração inicial do administrador</h2>
 			{#if noAccounts}<p>
 					Cadastre uma conta primeiro e entre nela para configurar o administrador.
-				</p>
-			{:else}<p>
+				</p>{:else}<p>
 					Esta instalação ainda não tem administrador salvo. A conta conectada será definida como
 					administradora. Depois de confirmar, somente esta conta terá acesso administrativo.
 				</p>
@@ -168,21 +183,20 @@
 					>{setupDone
 						? 'Administrador configurado'
 						: 'Definir minha conta como administradora'}</button
-				>
-			{/if}
+				>{/if}
 		</section>
 	{:else}
 		<div class="grid gap-3 sm:grid-cols-2">
-			<article class="rounded-2xl border bg-white p-4">
+			<article class="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
 				<p class="text-sm text-stone-500">Contas cadastradas</p>
 				<p class="text-3xl font-extrabold">{totals.users}</p>
 			</article>
-			<article class="rounded-2xl border bg-white p-4">
+			<article class="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
 				<p class="text-sm text-stone-500">Contas ativas</p>
 				<p class="text-3xl font-extrabold">{totals.activeUsers}</p>
 			</article>
 		</div>
-		<section class="space-y-3 rounded-2xl border bg-white p-4">
+		<section class="space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
 			<h2 class="font-bold">Criar conta</h2>
 			<div class="flex flex-wrap gap-2">
 				<input
@@ -190,8 +204,7 @@
 					type="email"
 					bind:value={newEmail}
 					placeholder="email@exemplo.com"
-				/>
-				<button
+				/><button
 					class="rounded-xl bg-stone-900 px-4 py-2 text-sm font-bold text-white"
 					onclick={createAccount}>Criar conta</button
 				>
@@ -212,16 +225,35 @@
 		{#if loading}<p class="py-8 text-center text-sm text-stone-500">Carregando…</p>{:else}<div
 				class="space-y-3"
 			>
-				{#each visible as user (user.id)}<article class="space-y-4 rounded-2xl border bg-white p-4">
+				{#each visible as user (user.id)}<article
+						class="space-y-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5"
+					>
 						<div class="flex flex-wrap items-start justify-between gap-3">
-							<div>
-								<h2 class="font-bold">{user.displayName || user.email}</h2>
-								<p class="text-xs text-stone-500">
-									{user.email} · criada {new Date(user.createdAt).toLocaleDateString()}
-								</p>
-								{#if user.bannedAt}<p class="mt-1 text-xs font-bold text-red-700">
-										Banida: {user.banReason || 'sem motivo'}
-									</p>{/if}
+							<div class="flex min-w-0 items-start gap-3">
+								<div
+									class="grid h-10 w-10 shrink-0 place-items-center rounded-xl {user.bannedAt
+										? 'bg-red-100 text-red-700'
+										: 'bg-emerald-50 text-emerald-700'}"
+								>
+									{#if user.bannedAt}<Ban size={18} />{:else}<CheckCircle2 size={18} />{/if}
+								</div>
+								<div class="min-w-0">
+									<div class="flex flex-wrap items-center gap-2">
+										<h2 class="font-bold">{user.displayName || user.email}</h2>
+										<span
+											class="rounded-full px-2.5 py-1 text-[10px] font-extrabold tracking-wide uppercase {user.bannedAt
+												? 'bg-red-100 text-red-700'
+												: 'bg-emerald-50 text-emerald-700'}"
+											>{user.bannedAt ? 'Banida' : 'Ativa'}</span
+										>
+									</div>
+									<p class="text-xs text-stone-500">
+										{user.email} · criada {new Date(user.createdAt).toLocaleDateString()}
+									</p>
+									{#if user.bannedAt}<p class="mt-1 text-xs font-bold text-red-700">
+											Motivo: {user.banReason || 'sem motivo'}
+										</p>{/if}
+								</div>
 							</div>
 							<div class="flex gap-2">
 								<button
@@ -231,8 +263,7 @@
 									disabled={busyId === user.id}
 									onclick={() => toggleBan(user)}
 									><Ban size={15} />{user.bannedAt ? 'Desbanir' : 'Banir'}</button
-								>
-								<button
+								><button
 									class="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700"
 									disabled={busyId === user.id}
 									onclick={() => deleteAccount(user)}>Excluir</button
@@ -262,13 +293,38 @@
 								Perfis conectados
 							</h3>
 							{#if user.connections.length}<div class="flex flex-wrap gap-2">
-									{#each user.connections as connection}<span
-											class="rounded-full border px-3 py-1.5 text-xs"
-											>{connection.displayName ||
-												connection.handle ||
-												connection.platform}{#if connection.handle}
-												· @{connection.handle.replace(/^@/, '')}{/if} · {connection.platform} · {connection.status}</span
-										>{/each}
+									{#each user.connections as connection}<div
+											class="flex min-w-52 items-center gap-3 rounded-xl border border-stone-200 bg-stone-50/70 px-3 py-2.5"
+										>
+											<div
+												class="grid h-9 w-9 shrink-0 place-items-center rounded-xl {connection.platform ===
+												'instagram'
+													? 'bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400 text-white'
+													: 'bg-white text-stone-600 ring-1 ring-stone-200'}"
+											>
+												<SocialIcon platform={connection.platform} className="h-[18px] w-[18px]" />
+											</div>
+											<div class="min-w-0 flex-1">
+												<p class="truncate text-xs font-bold">
+													{connection.displayName || connection.handle || connection.platform}
+												</p>
+												{#if connection.handle}<p class="truncate text-[11px] text-stone-500">
+														@{connection.handle.replace(/^@/, '')}
+													</p>{/if}
+											</div>
+											<span
+												class="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold ring-1 {connectionStatus(
+													connection.status
+												).className}"
+												>{#if connectionStatus(connection.status).tone === 'good'}<CheckCircle2
+														size={12}
+													/>{:else if connectionStatus(connection.status).tone === 'bad'}<XCircle
+														size={12}
+													/>{:else}<CircleAlert size={12} />{/if}{connectionStatus(
+													connection.status
+												).label}</span
+											>
+										</div>{/each}
 								</div>{:else}<p class="text-sm text-stone-500">Nenhum perfil conectado</p>{/if}
 						</div>
 					</article>{:else}<p

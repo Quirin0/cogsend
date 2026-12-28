@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { ChevronDown, Plug, Plus, X } from '@lucide/svelte';
+	import { CheckCircle2, ChevronDown, CircleAlert, Plug, Plus, X } from '@lucide/svelte';
 	import { fade, fly } from 'svelte/transition';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import CopyButton from '#lib/components/CopyButton.svelte';
@@ -315,7 +315,13 @@
 			const res = await fetch('/api/connections/zernio/accounts', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(zernioApiKey ? { apiKey: zernioApiKey } : zernioIntegrationId ? { integrationId: zernioIntegrationId } : {})
+				body: JSON.stringify(
+					zernioApiKey
+						? { apiKey: zernioApiKey }
+						: zernioIntegrationId
+							? { integrationId: zernioIntegrationId }
+							: {}
+				)
 			});
 			const payload = await res.json().catch(() => ({}));
 			if (!res.ok) throw new Error(payload.error || 'Could not reach Zernio');
@@ -341,7 +347,11 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					...(zernioApiKey ? { apiKey: zernioApiKey } : zernioIntegrationId ? { integrationId: zernioIntegrationId } : {}),
+					...(zernioApiKey
+						? { apiKey: zernioApiKey }
+						: zernioIntegrationId
+							? { integrationId: zernioIntegrationId }
+							: {}),
 					accountIds: zernioSelected
 				})
 			});
@@ -350,7 +360,10 @@
 			if (zernioApiKey) {
 				const newId = `z_${zernioApiKey.slice(-6)}`;
 				zernioIntegrationId = newId;
-				zernioIntegrations = [...zernioIntegrations.filter((item) => item.id !== newId), { id: newId, label: `Zernio ••••${zernioApiKey.slice(-6)}` }];
+				zernioIntegrations = [
+					...zernioIntegrations.filter((item) => item.id !== newId),
+					{ id: newId, label: `Zernio ••••${zernioApiKey.slice(-6)}` }
+				];
 			}
 			const n = (payload.connections ?? []).length;
 			msg = `Imported ${n} account${n === 1 ? '' : 's'} from Zernio`;
@@ -372,7 +385,11 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
-					...(zernioApiKey ? { apiKey: zernioApiKey } : zernioIntegrationId ? { integrationId: zernioIntegrationId } : {}),
+					...(zernioApiKey
+						? { apiKey: zernioApiKey }
+						: zernioIntegrationId
+							? { integrationId: zernioIntegrationId }
+							: {}),
 					platform,
 					profileId
 				})
@@ -796,14 +813,16 @@
 											>via Zernio</span
 										>
 									{/if}
-									{#if needsReconnect}
-										<span
-											class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold tracking-widest text-amber-700 uppercase"
-											data-testid="account-status-{account.id}"
-										>
-											{account.status === 'expired' ? 'Expired' : 'Needs attention'}
-										</span>
-									{/if}
+									<span
+										class="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold tracking-wide {needsReconnect
+											? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+											: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'}"
+										data-testid="account-status-{account.id}"
+									>
+										{#if needsReconnect}<CircleAlert class="h-3 w-3" />{account.status === 'expired'
+												? 'Expired'
+												: 'Needs attention'}{:else}<CheckCircle2 class="h-3 w-3" />Connected{/if}
+									</span>
 								</h3>
 								<p
 									class="mt-0.5 truncate text-[13px] font-medium text-stone-500"
@@ -1352,16 +1371,44 @@
 					</p>
 					<div class="flex gap-2">
 						{#if zernioIntegrations.length}
-							<select aria-label="Zernio integration" bind:value={zernioIntegrationId} class="min-w-0 flex-1 rounded-xl border border-stone-200/80 bg-white px-3 py-2 text-sm font-bold text-stone-900">
-								{#each zernioIntegrations as integration (integration.id)}<option value={integration.id}>{integration.label}</option>{/each}
+							<select
+								aria-label="Zernio integration"
+								bind:value={zernioIntegrationId}
+								class="min-w-0 flex-1 rounded-xl border border-stone-200/80 bg-white px-3 py-2 text-sm font-bold text-stone-900"
+							>
+								{#each zernioIntegrations as integration (integration.id)}<option
+										value={integration.id}>{integration.label}</option
+									>{/each}
 							</select>
 						{/if}
-						<button type="button" class="rounded-xl border border-stone-200/80 px-3 py-2 text-xs font-bold" onclick={() => { zernioApiKey = ''; zernioIntegrationId = ''; zernioAccounts = null; }}>Add integration</button>
+						<button
+							type="button"
+							class="rounded-xl border border-stone-200/80 px-3 py-2 text-xs font-bold"
+							onclick={() => {
+								zernioApiKey = '';
+								zernioIntegrationId = '';
+								zernioAccounts = null;
+							}}>Add integration</button
+						>
 						{#if zernioIntegrationId}
-							<button type="button" class="rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-700" onclick={async () => {
-								const res = await fetch('/api/connections/zernio/integrations', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyHint: zernioIntegrationId }) });
-								if (res.ok) { zernioIntegrations = zernioIntegrations.filter((item) => item.id !== zernioIntegrationId); zernioIntegrationId = zernioIntegrations[0]?.id ?? ''; zernioAccounts = null; }
-							}}>Remove selected</button>
+							<button
+								type="button"
+								class="rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-700"
+								onclick={async () => {
+									const res = await fetch('/api/connections/zernio/integrations', {
+										method: 'DELETE',
+										headers: { 'Content-Type': 'application/json' },
+										body: JSON.stringify({ keyHint: zernioIntegrationId })
+									});
+									if (res.ok) {
+										zernioIntegrations = zernioIntegrations.filter(
+											(item) => item.id !== zernioIntegrationId
+										);
+										zernioIntegrationId = zernioIntegrations[0]?.id ?? '';
+										zernioAccounts = null;
+									}
+								}}>Remove selected</button
+							>
 						{/if}
 					</div>
 					<form onsubmit={loadZernioAccounts} class="space-y-3">
@@ -1377,7 +1424,8 @@
 							autocomplete="off"
 						/>
 						<p class="text-[11px] font-medium text-stone-500">
-							Each Zernio API key is a separate integration. Add multiple keys to connect accounts from different Zernio workspaces, then choose the integration above. Create a key at <a
+							Each Zernio API key is a separate integration. Add multiple keys to connect accounts
+							from different Zernio workspaces, then choose the integration above. Create a key at <a
 								href={ZERNIO_API_KEYS_URL}
 								target="_blank"
 								rel="noreferrer"

@@ -1,5 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -222,7 +223,7 @@ ${scriptBody}
 		return spawnSync('node', [join(process.cwd(), 'scripts/wrangler.mjs'), ...args], {
 			cwd: root,
 			encoding: 'utf8',
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...extraEnv }
+			env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, ...extraEnv }
 		});
 	}
 
@@ -357,7 +358,7 @@ else process.exit(0);`,
 			timeout: 30_000,
 			env: {
 				...process.env,
-				PATH: `${bin}:${process.env.PATH}`,
+				PATH: `${bin}${path.delimiter}${process.env.PATH}`,
 				COGSEND_NOTE_TIMEOUT_MS: '1500'
 			}
 		});
@@ -396,7 +397,7 @@ process.exit(0);`,
 		const result = spawnSync('node', [join(process.cwd(), 'scripts/wrangler.mjs'), 'deploy'], {
 			cwd: root,
 			encoding: 'utf8',
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, COGSEND_STRICT_CRON: '1' }
+			env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, COGSEND_STRICT_CRON: '1' }
 		});
 		expect(result.status).toBe(1);
 		expect(calls(root)).toHaveLength(1);

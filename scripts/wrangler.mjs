@@ -32,6 +32,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { runWrangler } from './lib/wrangler-run.mjs';
 import {
 	NO_CRON_CONFIG_NAME,
 	configArg,
@@ -282,10 +283,7 @@ if (isDeploy && !isDryRun && LOCAL_VERSION && !allowDowngrade) {
 		...(explicitConfig ? ['--config', explicitConfig] : configArgs)
 	];
 	const serving = servingTag((wranglerArgs) => {
-		const run = spawnSync('npx', ['wrangler', ...wranglerArgs, ...statusOverrides], {
-			encoding: 'utf8',
-			maxBuffer: 16 * 1024 * 1024
-		});
+		const run = runWrangler([...wranglerArgs, ...statusOverrides]);
 		return { status: run.status, stdout: run.stdout ?? '' };
 	});
 	const problem = downgradeProblem(serving.tag, LOCAL_VERSION);

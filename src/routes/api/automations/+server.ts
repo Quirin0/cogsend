@@ -38,7 +38,10 @@ export const GET: RequestHandler = async ({ locals }) => {
 						return [row.connectionId];
 					}
 				})(),
-				storageKeys: JSON.parse(row.storageKeys)
+				storageKeys: JSON.parse(row.storageKeys),
+				randomOrder: row.randomOrder,
+				avoidRepeats: row.avoidRepeats,
+				usedStorageKeys: JSON.parse(row.usedStorageKeys || '[]')
 			}))
 		});
 	} catch (err) {
@@ -57,6 +60,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			name?: string;
 			storageKeys?: string[];
 			coverKey?: string | null;
+			randomOrder?: boolean;
+			avoidRepeats?: boolean;
+			usedStorageKeys?: string[];
 			runAt?: string;
 			intervalDays?: number | null;
 			active?: boolean;
@@ -92,9 +98,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			!Array.isArray(body.storageKeys) ||
 			body.storageKeys.some((key) => typeof key !== 'string' || key.length > 256) ||
 			!body.storageKeys.length ||
-			body.storageKeys.length > 10
+			body.storageKeys.length > 100
 		)
-			throw Object.assign(new Error('Choose 1–10 media files'), { status: 400 });
+			throw Object.assign(new Error('Choose 1–100 media files'), { status: 400 });
 		if (
 			!body.runAt ||
 			!Number.isFinite(Date.parse(body.runAt)) ||
@@ -108,14 +114,29 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		)
 			throw Object.assign(new Error('Choose a valid repeat interval'), { status: 400 });
 		let previousCoverKey: string | null = null;
+		let previousUsedStorageKeys: string[] = [];
+		let previousAvoidRepeats = false;
 		if (body.id) {
 			const existing = await locals.db
-				.select({ id: instagramAutomations.id, coverKey: instagramAutomations.coverKey })
+				.select({
+					id: instagramAutomations.id,
+					coverKey: instagramAutomations.coverKey,
+					usedStorageKeys: instagramAutomations.usedStorageKeys,
+					avoidRepeats: instagramAutomations.avoidRepeats
+				})
 				.from(instagramAutomations)
 				.where(and(eq(instagramAutomations.id, body.id), eq(instagramAutomations.userId, user.id)))
 				.limit(1);
 			if (!existing.length) throw Object.assign(new Error('Automation not found'), { status: 404 });
 			previousCoverKey = existing[0].coverKey;
+			previousAvoidRepeats = existing[0].avoidRepeats;
+			try {
+				const parsed: unknown = JSON.parse(existing[0].usedStorageKeys || '[]');
+				if (Array.isArray(parsed))
+					previousUsedStorageKeys = parsed.filter((key): key is string => typeof key === 'string');
+			} catch {
+				previousUsedStorageKeys = [];
+			}
 		}
 		const requestedConnectionIds = [
 			...new Set(body.connectionIds ?? (body.connectionId ? [body.connectionId] : []))
@@ -141,8 +162,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 				status: 400
 			});
 		const keys = [...new Set(body.storageKeys)];
-		if (keys.length > 10)
-			throw Object.assign(new Error('Choose up to 10 unique media files'), { status: 400 });
+		if (keys.length > 100)
+			throw Object.assign(new Error('Choose up to 100 unique media files'), { status: 400 });
 		for (const key of keys) {
 			const owned = await locals.db
 				.select({ id: draftMedia.id })
@@ -177,6 +198,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			name: body.name?.trim() ?? '',
 			storageKeys: JSON.stringify(keys),
 			coverKey: body.coverKey ?? null,
+			randomOrder: body.randomOrder === true,
+			avoidRepeats: body.avoidRepeats === true,
+			usedStorageKeys: JSON.stringify(
+				body.id && body.avoidRepeats && previousAvoidRepeats
+					? previousUsedStorageKeys.filter((key) => keys.includes(key))
+					: []
+			),
 			runAt: new Date(body.runAt),
 			intervalDays: body.intervalDays ?? null,
 			active: true,

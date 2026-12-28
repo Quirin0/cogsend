@@ -182,4 +182,136 @@ describe('Instagram automations', () => {
 			test.close();
 		}
 	});
+
+	it('randomizes and caps daily videos at ten while keeping automation active', async () => {
+		const test = await createTestDb();
+		try {
+			const user = await createTestAdmin(test.db);
+			const now = new Date();
+			const connectionId = crypto.randomUUID();
+			await test.db.insert(connections).values({
+				id: connectionId,
+				userId: user.id,
+				platform: 'instagram',
+				credentialsEncrypted: 'enc',
+				metaJson: '{}',
+				status: 'active',
+				createdAt: now,
+				updatedAt: now
+			});
+			const sourceDraft = crypto.randomUUID();
+			await test.db.insert(drafts).values({
+				id: sourceDraft,
+				userId: user.id,
+				baseBody: '',
+				status: 'draft',
+				createdAt: now,
+				updatedAt: now
+			});
+			const keys = Array.from({ length: 12 }, (_, i) => `random-${i}.mp4`);
+			await test.db.insert(draftMedia).values(
+				keys.map((storageKey, sortOrder) => ({
+					id: crypto.randomUUID(),
+					draftId: sourceDraft,
+					storageKey,
+					mime: 'video/mp4',
+					size: 512,
+					sortOrder,
+					segmentIndex: 0,
+					createdAt: now
+				}))
+			);
+			const automationId = crypto.randomUUID();
+			await test.db.insert(instagramAutomations).values({
+				id: automationId,
+				userId: user.id,
+				connectionId,
+				storageKeys: JSON.stringify(keys),
+				runAt: date(-1),
+				intervalDays: null,
+				randomOrder: true,
+				avoidRepeats: true,
+				active: true,
+				createdAt: now,
+				updatedAt: now
+			});
+			const result = await runInstagramAutomations(test.db, createTestMedia(), now);
+			expect(result.generated).toBe(10);
+			expect(await test.db.select().from(publishTargets)).toHaveLength(10);
+			const state = (
+				await test.db
+					.select()
+					.from(instagramAutomations)
+					.where(eq(instagramAutomations.id, automationId))
+			)[0];
+			expect(state.active).toBe(true);
+			expect(JSON.parse(state.usedStorageKeys)).toHaveLength(10);
+		} finally {
+			test.close();
+		}
+	});
+
+	it('keeps the recurrence running without creating posts after all selected videos have been used', async () => {
+		const test = await createTestDb();
+		try {
+			const user = await createTestAdmin(test.db);
+			const now = new Date();
+			const connectionId = crypto.randomUUID();
+			await test.db.insert(connections).values({
+				id: connectionId,
+				userId: user.id,
+				platform: 'instagram',
+				credentialsEncrypted: 'enc',
+				metaJson: '{}',
+				status: 'active',
+				createdAt: now,
+				updatedAt: now
+			});
+			const sourceDraft = crypto.randomUUID();
+			await test.db.insert(drafts).values({
+				id: sourceDraft,
+				userId: user.id,
+				baseBody: '',
+				status: 'draft',
+				createdAt: now,
+				updatedAt: now
+			});
+			const key = 'already-used.mp4';
+			await test.db.insert(draftMedia).values({
+				id: crypto.randomUUID(),
+				draftId: sourceDraft,
+				storageKey: key,
+				mime: 'video/mp4',
+				size: 512,
+				sortOrder: 0,
+				segmentIndex: 0,
+				createdAt: now
+			});
+			const automationId = crypto.randomUUID();
+			await test.db.insert(instagramAutomations).values({
+				id: automationId,
+				userId: user.id,
+				connectionId,
+				storageKeys: JSON.stringify([key]),
+				runAt: date(-1),
+				intervalDays: null,
+				avoidRepeats: true,
+				usedStorageKeys: JSON.stringify([key]),
+				active: true,
+				createdAt: now,
+				updatedAt: now
+			});
+			expect((await runInstagramAutomations(test.db, createTestMedia(), now)).generated).toBe(0);
+			const state = (
+				await test.db
+					.select()
+					.from(instagramAutomations)
+					.where(eq(instagramAutomations.id, automationId))
+			)[0];
+			expect(state.active).toBe(true);
+			expect(state.runAt.getTime()).toBeGreaterThan(now.getTime());
+		} finally {
+			test.close();
+		}
+	});
 });

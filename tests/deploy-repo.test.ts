@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseJsonc } from '../scripts/lib/wrangler-config.mjs';
 
@@ -127,7 +128,7 @@ process.exit(0);
 		const run = spawnSync('node', ['deploy.mjs'], {
 			cwd: out,
 			encoding: 'utf8',
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env }
+			env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, ...env }
 		});
 		const calls = existsSync(log)
 			? readFileSync(log, 'utf8')

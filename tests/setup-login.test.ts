@@ -9,6 +9,7 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -120,7 +121,7 @@ function runSetup(
 	return spawnSync(process.execPath, [join(root, 'scripts/setup.mjs'), '--yes', ...args], {
 		cwd: root,
 		encoding: 'utf8',
-		env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env },
+		env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, ...env },
 		timeout: 60_000
 	});
 }
@@ -141,7 +142,7 @@ function runSetupOnTerminal(
 		{
 			cwd: root,
 			encoding: 'utf8',
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+			env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
 			timeout: 60_000
 		}
 	);

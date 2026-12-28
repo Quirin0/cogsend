@@ -25,7 +25,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const keys = await storedZernioKeys({ db: locals.db, env: locals.env, userId: user.id });
 		const apiKey = typeof body.apiKey === 'string' && body.apiKey.trim()
 			? body.apiKey.trim()
-			: keys.find((key) => `z_${key.slice(-6)}` === body.integrationId) ?? '';
+			: keys.find((key) => `z_${key.slice(-6)}` === body.integrationId) ?? (keys.length === 1 ? keys[0] : '');
 		if (!apiKey) return fail('Choose a Zernio integration or enter an API key');
 		// Fetched again rather than trusted from the browser: the row stores
 		// what Zernio says the account is.

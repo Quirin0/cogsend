@@ -76,3 +76,7 @@ secrets (the app no-ops without them), plus an optional `NOTIFY_FROM` sender on 
 domain verified in Resend. At most one digest is sent per 24h window, covering
 failures newer than the last digest. Posts that are still retrying are not
 emailed.
+
+## Instagram automations
+
+Instagram automations keep their selected recurrence until you deactivate them. They can select up to 100 media items. With **Random order** enabled, videos are shuffled on each run and at most 10 are scheduled per day to reduce the risk of platform restrictions. **Do not repeat videos** records which selected videos were already used; once all selected videos have been used, the automation stops creating new posts while its schedule remains active until you deactivate it. If that option is off, videos may be reused. The configured recurrence continues unchanged while there are eligible videos.

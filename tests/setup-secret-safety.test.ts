@@ -9,6 +9,7 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readWorkerSecrets } from '../scripts/lib/worker-secrets.mjs';
@@ -123,7 +124,7 @@ ${npxBody}
 		return spawnSync(process.execPath, [join(root, 'scripts/setup.mjs'), '--yes', ...args], {
 			cwd: root,
 			encoding: 'utf8',
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+			env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }
 		});
 	}
 

@@ -50,7 +50,9 @@ describe('an instance with no account yet', () => {
 
 	it('shows the claim form instead of the sign-in form', async () => {
 		await expect(loginLoad({ locals: { db, env: TEST_ENV } } as never)).resolves.toEqual({
-			notConfigured: true
+			notConfigured: true,
+			registration: false,
+			login: false
 		});
 	});
 

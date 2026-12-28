@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { downgradeProblem, isLaterVersion, servingTag } from '../scripts/lib/deployed-version.mjs';
@@ -131,7 +132,7 @@ process.exit(0);
 		return spawnSync('node', [join(process.cwd(), 'scripts/wrangler.mjs'), 'deploy', ...extra], {
 			cwd: root,
 			encoding: 'utf8',
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env }
+			env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, ...env }
 		});
 	}
 

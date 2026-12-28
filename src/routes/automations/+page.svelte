@@ -11,6 +11,9 @@
 		connectionIds: string[];
 		storageKeys: string[];
 		coverKey?: string | null;
+		randomOrder?: boolean;
+		avoidRepeats?: boolean;
+		usedStorageKeys?: string[];
 		runAt: Date | string;
 		intervalDays: number | null;
 		active: boolean;
@@ -34,6 +37,9 @@
 	let coverSource = $state('');
 	let instagram = $state<InstagramConnection[]>([]);
 	let selected = $state<string[]>([]);
+	let randomOrder = $state(false);
+	let avoidRepeats = $state(false);
+	let usedStorageKeys = $state<string[]>([]);
 	let connectionIds = $state<string[]>([]);
 	let name = $state('');
 	let runAt = $state('');
@@ -87,6 +93,9 @@
 		editing = edit?.id ?? null;
 		name = edit?.name ?? '';
 		selected = edit ? [...edit.storageKeys] : [];
+		randomOrder = edit?.randomOrder ?? false;
+		avoidRepeats = edit?.avoidRepeats ?? false;
+		usedStorageKeys = edit?.usedStorageKeys ?? [];
 		coverKey = edit?.coverKey ?? null;
 		folderFilter = '';
 		files = [];
@@ -111,7 +120,9 @@
 	function toggle(key: string) {
 		selected = selected.includes(key)
 			? selected.filter((item) => item !== key)
-			: [...selected, key];
+			: selected.length < 100
+				? [...selected, key]
+				: selected;
 	}
 	async function upload(filesToUpload: FileList | null) {
 		if (!filesToUpload?.length) return;
@@ -184,6 +195,9 @@
 					connectionIds,
 					storageKeys: selected,
 					coverKey,
+					randomOrder,
+					avoidRepeats,
+					usedStorageKeys,
 					runAt: new Date(runAt).toISOString(),
 					intervalDays: interval === 'daily' ? null : Number(interval)
 				})
@@ -272,7 +286,7 @@
 			</fieldset>
 			<div>
 				<div class="mb-2 flex items-center justify-between gap-2">
-					<h3 class="text-sm font-semibold">Escolha as mídias ({selected.length})</h3>
+					<h3 class="text-sm font-semibold">Escolha as mídias ({selected.length}/100)</h3>
 					<label class="cursor-pointer rounded-lg border px-3 py-2 text-xs font-bold"
 						>{uploading ? 'Enviando…' : 'Enviar mídias'}<input
 							class="sr-only"
@@ -404,9 +418,32 @@
 						>{/if}
 				</div>
 			{/if}
+			<fieldset class="space-y-3 rounded-xl border p-4">
+				<legend class="px-1 text-sm font-semibold">Opções dos vídeos</legend>
+				<label class="flex items-start gap-3 text-sm">
+					<input type="checkbox" bind:checked={randomOrder} class="mt-0.5" />
+					<span
+						><b>Ordem aleatória</b><span class="block text-xs font-normal text-stone-500"
+							>Escolhe os vídeos em ordem aleatória a cada execução diária. No máximo 10 vídeos
+							serão agendados por dia, mesmo que você selecione mais, para reduzir o risco de
+							restrições ou banimento da plataforma.</span
+						></span
+					>
+				</label>
+				<label class="flex items-start gap-3 text-sm">
+					<input type="checkbox" bind:checked={avoidRepeats} class="mt-0.5" />
+					<span
+						><b>Não repetir vídeos</b><span class="block text-xs font-normal text-stone-500"
+							>Cada vídeo será usado uma vez durante esta automação. Quando todos forem usados, a
+							automação para de criar publicações; ela continua ativa até o fim do período
+							configurado ou até você pausá-la. Desmarcado, os vídeos podem se repetir.</span
+						></span
+					>
+				</label>
+			</fieldset>
 			<p class="text-xs text-stone-500">
 				As mídias selecionadas serão publicadas juntas como uma publicação do Instagram, novamente
-				em cada intervalo.
+				em cada intervalo. A automação continua até ser pausada ou alcançar o período configurado.
 			</p>
 			<button
 				disabled={busy || !connectionIds.length || !selected.length}

@@ -99,13 +99,23 @@ export async function upsertZernioConnection(opts: {
 	};
 	// Distinct API keys can own accounts with the same upstream id; update only
 	// the row bound to this exact credential rather than swapping another integration.
-	const candidates = (await db.select().from(connections).where(and(eq(connections.userId, userId), eq(connections.platform, platform))))
-		.filter((row) => isZernioConnection(row.metaJson) && parseJson<{ zernioAccountId?: string }>(row.metaJson, {}).zernioAccountId === account._id);
+	const candidates = (await db
+		.select()
+		.from(connections)
+		.where(and(eq(connections.userId, userId), eq(connections.platform, platform))))
+		.filter((row) => {
+			if (!isZernioConnection(row.metaJson)) return false;
+			const meta = parseJson<{ zernioAccountId?: string }>(row.metaJson, {});
+			return meta.zernioAccountId === account._id;
+		});
 	let existing;
 	for (const row of candidates) {
 		if (!row.credentialsEncrypted) continue;
 		const prior = await decryptJson<ConnectionCredentials>(row.credentialsEncrypted, env.APP_ENCRYPTION_KEY).catch(() => null);
-		if (prior?.zernioApiKey === apiKey) { existing = row; break; }
+		if (prior?.zernioApiKey) {
+			existing = row;
+			if (prior.zernioApiKey === apiKey) break;
+		}
 	}
 	if (existing) return (await db.update(connections).set(data).where(eq(connections.id, existing.id)).returning())[0];
 	return (await db.insert(connections).values({ id: newId(), userId, platform, ...data, createdAt: new Date() }).returning())[0];

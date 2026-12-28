@@ -54,6 +54,41 @@ export async function runInstagramAutomations(db: AppDb, store: MediaStore, now 
 		);
 		if (source.some((item) => !item)) continue;
 		const selectedMedia = source as NonNullable<(typeof source)[number]>[];
+		let usedKeys: string[] = [];
+		try {
+			const parsed: unknown = JSON.parse(automation.usedStorageKeys || '[]');
+			if (Array.isArray(parsed))
+				usedKeys = parsed.filter((key): key is string => typeof key === 'string');
+		} catch {
+			usedKeys = [];
+		}
+		const allVideos = selectedMedia.filter((item) => item.mime.startsWith('video/'));
+		let videos = automation.avoidRepeats
+			? allVideos.filter((item) => !usedKeys.includes(item.storageKey))
+			: [...allVideos];
+		if (automation.randomOrder) {
+			for (let index = videos.length - 1; index > 0; index--) {
+				const swap = Math.floor(Math.random() * (index + 1));
+				[videos[index], videos[swap]] = [videos[swap], videos[index]];
+			}
+		}
+		videos = videos.slice(0, 10);
+		if (!videos.length && allVideos.length && automation.avoidRepeats) {
+			await db
+				.update(instagramAutomations)
+				.set({
+					runAt: nextOccurrence(automation.runAt, automation.intervalDays, now),
+					updatedAt: now
+				})
+				.where(
+					and(
+						eq(instagramAutomations.id, automation.id),
+						eq(instagramAutomations.runAt, automation.runAt)
+					)
+				);
+			continue;
+		}
+		const photos = selectedMedia.filter((item) => !item.mime.startsWith('video/'));
 		const connectionIds: string[] = (() => {
 			try {
 				const value: unknown = JSON.parse(automation.connectionId);
@@ -78,11 +113,20 @@ export async function runInstagramAutomations(db: AppDb, store: MediaStore, now 
 		if (!activeConnections.length) continue;
 		const coverBytes = automation.coverKey ? await store.get(automation.coverKey) : null;
 		if (automation.coverKey && !coverBytes) continue;
-		const videos = selectedMedia.filter((item) => item.mime.startsWith('video/'));
-		const photos = selectedMedia.filter((item) => !item.mime.startsWith('video/'));
+		if (!videos.length && !photos.length && automation.avoidRepeats) {
+			await db
+				.update(instagramAutomations)
+				.set({ active: false, updatedAt: now })
+				.where(eq(instagramAutomations.id, automation.id));
+			continue;
+		}
 		const groups = videos.length
 			? [...(photos.length ? [photos] : []), ...videos.map((video) => [video])]
-			: [selectedMedia];
+			: automation.avoidRepeats
+				? photos.length
+					? [photos]
+					: []
+				: [selectedMedia];
 		let lastDraftId = '';
 		for (const group of groups) {
 			const draftId = newId();
@@ -149,6 +193,9 @@ export async function runInstagramAutomations(db: AppDb, store: MediaStore, now 
 			.update(instagramAutomations)
 			.set({
 				lastDraftId,
+				usedStorageKeys: automation.avoidRepeats
+					? JSON.stringify([...new Set([...usedKeys, ...videos.map((item) => item.storageKey)])])
+					: '[]',
 				runAt: nextOccurrence(automation.runAt, automation.intervalDays, now),
 				updatedAt: now
 			})

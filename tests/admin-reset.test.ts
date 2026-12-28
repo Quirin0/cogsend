@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { verifyPassword } from '#lib/server/crypto.js';
@@ -63,7 +64,7 @@ process.exit(0);
 	function runReset(bin: string, args: string[] = []) {
 		return spawnSync('node', ['scripts/admin-reset.mjs', ...args], {
 			encoding: 'utf8',
-			env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+			env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` }
 		});
 	}
 
