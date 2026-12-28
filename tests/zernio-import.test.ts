@@ -59,6 +59,10 @@ describe('zernio import', () => {
 		expect(row.status).toBe('expired');
 	});
 
+	it('ignores non-HTTPS profile pictures', () => {
+		expect(toImportable(account({ profilePicture: 'javascript:alert(1)' }), new Set())?.avatarUrl).toBeNull();
+	});
+
 	it('describes an account for the dialog and drops what CogSend cannot post to', () => {
 		const imported = new Set(['acc-9']);
 		expect(toImportable(account(), imported)).toEqual({
@@ -88,6 +92,7 @@ describe('zernio import', () => {
 		expect(row.platform).toBe('x');
 		expect(row.handle).toBe('acme');
 		expect(row.displayName).toBe('Acme');
+		expect(row.avatarUrl).toBe('https://img.example/a.png');
 		expect(row.status).toBe('active');
 		expect(JSON.parse(row.metaJson)).toEqual({
 			provider: 'zernio',

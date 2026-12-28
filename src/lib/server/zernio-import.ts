@@ -25,6 +25,16 @@ export interface ImportableAccount {
 	imported: boolean;
 }
 
+function safeAvatarUrl(value: string | null | undefined): string | null {
+	if (!value) return null;
+	try {
+		const url = new URL(value);
+		return url.protocol === 'https:' ? url.toString() : null;
+	} catch {
+		return null;
+	}
+}
+
 function handleOf(account: ZernioAccount): string | null {
 	const handle = (account.username ?? '').replace(/^@/, '').trim();
 	return handle || null;
@@ -40,7 +50,7 @@ export function toImportable(account: ZernioAccount, importedIds: Set<string>): 
 		profileId: zernioProfileId(account),
 		handle,
 		displayName: account.displayName?.trim() || handle,
-		avatarUrl: account.profilePicture || null,
+		avatarUrl: safeAvatarUrl(account.profilePicture),
 		needsReconnection: isZernioAccountDead(account),
 		imported: importedIds.has(account._id)
 	};
@@ -92,7 +102,7 @@ export async function upsertZernioConnection(opts: {
 	const data = {
 		displayName: account.displayName?.trim() || handle,
 		handle,
-		avatarUrl: account.profilePicture || null,
+		avatarUrl: safeAvatarUrl(account.profilePicture),
 		credentialsEncrypted: await encryptJson({ zernioApiKey: apiKey, zernioAccountId: account._id }, env.APP_ENCRYPTION_KEY),
 		metaJson: JSON.stringify({
 			provider: 'zernio',
