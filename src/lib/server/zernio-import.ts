@@ -82,9 +82,10 @@ export async function resolveZernioKey(opts: {
 }
 
 export async function upsertZernioConnection(opts: {
-	db: AppDb; env: AppEnv; userId: string; apiKey: string; account: ZernioAccount;
+	db: AppDb; env: AppEnv; userId: string; apiKey: string; account: ZernioAccount; adminLabel?: string;
 }) {
 	const { db, env, userId, apiKey, account } = opts;
+	const adminLabel = typeof opts.adminLabel === 'string' ? opts.adminLabel.trim().slice(0, 120) : '';
 	const platform = fromZernioPlatform(account.platform);
 	if (!platform) throw Object.assign(new Error(`Unsupported platform ${account.platform}`), { status: 400 });
 	const handle = handleOf(account);
@@ -93,7 +94,12 @@ export async function upsertZernioConnection(opts: {
 		handle,
 		avatarUrl: account.profilePicture || null,
 		credentialsEncrypted: await encryptJson({ zernioApiKey: apiKey, zernioAccountId: account._id }, env.APP_ENCRYPTION_KEY),
-		metaJson: JSON.stringify({ provider: 'zernio', zernioAccountId: account._id, zernioProfileId: zernioProfileId(account) }),
+		metaJson: JSON.stringify({
+			provider: 'zernio',
+			zernioAccountId: account._id,
+			zernioProfileId: zernioProfileId(account),
+			...(adminLabel ? { zernioAdminLabel: adminLabel } : {})
+		}),
 		status: isZernioAccountDead(account) ? 'expired' : 'active',
 		updatedAt: new Date()
 	};

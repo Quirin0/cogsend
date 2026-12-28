@@ -37,7 +37,13 @@ export async function listConnections(db: AppDb, env: AppEnv, userId: string) {
 				).catch(() => null);
 				zernioApiKey = credentials?.zernioApiKey;
 			}
-			return { ...serializeConnection(row), zernioApiKey };
+			const meta = serializeConnection(row).metaJson as Record<string, unknown>;
+			return {
+				...serializeConnection(row),
+				zernioApiKey,
+				zernioAdminLabel:
+					typeof meta.zernioAdminLabel === 'string' ? meta.zernioAdminLabel : null
+			};
 		})
 	);
 	return {

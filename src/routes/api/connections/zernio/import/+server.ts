@@ -17,6 +17,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			apiKey?: unknown;
 			integrationId?: unknown;
 			accountIds?: unknown;
+			adminLabels?: unknown;
 		};
 		const ids = Array.isArray(body.accountIds)
 			? body.accountIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
@@ -39,6 +40,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				`CogSend cannot post to ${unsupported.map((id) => byId.get(id)!.platform).join(', ')}`
 			);
 		}
+		const adminLabels = body.adminLabels && typeof body.adminLabels === 'object' && !Array.isArray(body.adminLabels)
+			? body.adminLabels as Record<string, unknown>
+			: {};
 		const rows = [];
 		for (const id of ids) {
 			rows.push(
@@ -47,7 +51,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 					env: locals.env,
 					userId: user.id,
 					apiKey,
-					account: byId.get(id)!
+					account: byId.get(id)!,
+					adminLabel: typeof adminLabels[id] === 'string' ? adminLabels[id] as string : undefined
 				})
 			);
 		}

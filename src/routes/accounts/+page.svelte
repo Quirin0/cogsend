@@ -41,6 +41,7 @@
 		status: string;
 		zernioApiKey?: string;
 		zernioProfileEmail?: string | null;
+		zernioAdminLabel?: string | null;
 		metaJson?: {
 			provider?: string;
 			zernioProfileId?: string;
@@ -156,6 +157,7 @@
 	let zernioProfiles = $state<Array<{ id: string; name: string }>>([]);
 	let zernioAccounts = $state<ZernioAccount[] | null>(null);
 	let zernioSelected = $state<string[]>([]);
+	let zernioAdminLabels = $state<Record<string, string>>({});
 	// svelte-ignore state_referenced_locally
 	let zernioHasStoredKey = $state(connections.some(viaZernio));
 	let zernioConnectPlatform = $state<(typeof ZERNIO_PLATFORMS)[number]>('x');
@@ -374,7 +376,8 @@
 						: zernioIntegrationId
 							? { integrationId: zernioIntegrationId }
 							: {}),
-					accountIds: zernioSelected
+					accountIds: zernioSelected,
+					adminLabels: zernioAdminLabels
 				})
 			});
 			const payload = await res.json().catch(() => ({}));
@@ -858,9 +861,9 @@
 									{/if}
 									{account.instanceUrl ? ` · ${displayHost(account.instanceUrl)}` : ''}
 								</p>
-								{#if viaZernio(account) && account.zernioProfileEmail}
-									<p class="mt-1 truncate text-xs font-semibold text-stone-600" data-testid="zernio-profile-email-{account.id}">
-										Zernio profile: {account.zernioProfileEmail}
+								{#if viaZernio(account) && (account.zernioAdminLabel || account.zernioProfileEmail)}
+									<p class="mt-1 truncate text-xs font-semibold text-stone-600" data-testid="zernio-admin-label-{account.id}">
+										{account.zernioAdminLabel || account.zernioProfileEmail}
 									</p>
 								{/if}
 							</div>
@@ -1493,6 +1496,16 @@
 												>{accountLabel(account.displayName, account.handle)}</span
 											>
 										</label>
+										{#if !account.imported}
+											<input
+												type="text"
+												aria-label={`Admin label for ${accountLabel(account.displayName, account.handle)}`}
+												placeholder="Admin name or email (optional)"
+												maxlength="120"
+												bind:value={zernioAdminLabels[account.id]}
+												class="w-44 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-800"
+											/>
+										{/if}
 										{#if account.imported}
 											<span class="text-[10px] font-bold tracking-widest text-emerald-700 uppercase"
 												>Imported</span
