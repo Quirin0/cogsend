@@ -1,4 +1,7 @@
 import { and, desc, eq, ne } from 'drizzle-orm';
+import { decryptJson } from './crypto';
+import { isZernioConnection } from '#lib/domain/zernio.js';
+import type { ConnectionCredentials } from './providers/types';
 import type { AppEnv } from './env';
 import type { AppDb } from './db/client';
 import { connections } from './db/schema';
@@ -10,6 +13,7 @@ export async function listConnections(db: AppDb, env: AppEnv, userId: string) {
 	const rows = await db
 		.select({
 			id: connections.id,
+			credentialsEncrypted: connections.credentialsEncrypted,
 			platform: connections.platform,
 			displayName: connections.displayName,
 			handle: connections.handle,
@@ -23,8 +27,21 @@ export async function listConnections(db: AppDb, env: AppEnv, userId: string) {
 		.where(and(eq(connections.userId, userId), ne(connections.status, 'disconnected')))
 		.orderBy(desc(connections.createdAt));
 	const { configured, secrets, sources, savedClientIds } = await platformCredentialStatus(db, env);
+	const connectionsWithProfile = await Promise.all(
+		rows.map(async (row) => {
+			let zernioApiKey: string | undefined;
+			if (isZernioConnection(row.metaJson)) {
+				const credentials = await decryptJson<ConnectionCredentials>(
+					row.credentialsEncrypted,
+					env.APP_ENCRYPTION_KEY
+				).catch(() => null);
+				zernioApiKey = credentials?.zernioApiKey;
+			}
+			return { ...serializeConnection(row), zernioApiKey };
+		})
+	);
 	return {
-		connections: rows.map(serializeConnection),
+		connections: connectionsWithProfile,
 		configured,
 		secrets,
 		sources,

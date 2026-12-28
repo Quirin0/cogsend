@@ -39,6 +39,8 @@
 		avatarUrl?: string | null;
 		instanceUrl: string | null;
 		status: string;
+		zernioApiKey?: string;
+		zernioProfileEmail?: string | null;
 		metaJson?: {
 			provider?: string;
 			zernioProfileId?: string;
@@ -217,6 +219,26 @@
 			connections = [...(payload.connections || [])].sort(
 				(a: Connection, b: Connection) => platformRank(a.platform) - platformRank(b.platform)
 			);
+			const zernioKeys = [...new Set(connections.map((account) => account.zernioApiKey).filter((key): key is string => Boolean(key)))];
+			if (zernioKeys.length) {
+				const profileRes = await fetch('/api/connections/zernio/profile-email', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ apiKeys: zernioKeys })
+				});
+				if (profileRes.ok) {
+					const profilePayload = await profileRes.json().catch(() => ({}));
+					const profiles = profilePayload.profiles as Record<string, string> | undefined;
+					if (profiles) {
+						connections = connections.map((account) => ({
+							...account,
+							zernioProfileEmail: account.zernioApiKey && account.metaJson?.zernioProfileId
+								? profiles[`${account.zernioApiKey}:${account.metaJson.zernioProfileId}`] ?? null
+								: null
+						}));
+					}
+				}
+			}
 			zernioHasStoredKey = connections.some(viaZernio);
 			if (typeof payload.appUrl === 'string') appUrl = payload.appUrl;
 			if (payload.configured && typeof payload.configured === 'object') {
@@ -836,6 +858,11 @@
 									{/if}
 									{account.instanceUrl ? ` · ${displayHost(account.instanceUrl)}` : ''}
 								</p>
+								{#if viaZernio(account) && account.zernioProfileEmail}
+									<p class="mt-1 truncate text-xs font-semibold text-stone-600" data-testid="zernio-profile-email-{account.id}">
+										Zernio profile: {account.zernioProfileEmail}
+									</p>
+								{/if}
 							</div>
 							<button
 								type="button"
