@@ -99,7 +99,12 @@ describe('Instagram automations', () => {
 				.from(instagramAutomations)
 				.where(eq(instagramAutomations.id, id));
 			expect(advanced[0].runAt.getTime()).toBe(runAt.getTime() + 86_400_000);
-			expect((await runInstagramAutomations(test.db, createTestMedia(), now)).generated).toBe(0);
+			const concurrent = await Promise.all([
+				runInstagramAutomations(test.db, createTestMedia(), now),
+				runInstagramAutomations(test.db, createTestMedia(), now)
+			]);
+			expect(concurrent.reduce((sum, result) => sum + result.generated, 0)).toBe(0);
+			expect(await test.db.select().from(publishTargets)).toHaveLength(1);
 		} finally {
 			test.close();
 		}

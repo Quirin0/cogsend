@@ -27,7 +27,19 @@ export async function runInstagramAutomations(db: AppDb, store: MediaStore, now 
 		.limit(10);
 	let generated = 0;
 	for (const automation of due) {
-		if (!automation.storageKeys) continue;
+		const nextRunAt = nextOccurrence(automation.runAt, automation.intervalDays, now);
+		const [claim] = await db
+			.update(instagramAutomations)
+			.set({ runAt: nextRunAt, updatedAt: now })
+			.where(
+				and(
+					eq(instagramAutomations.id, automation.id),
+					eq(instagramAutomations.runAt, automation.runAt),
+					eq(instagramAutomations.active, true)
+				)
+			)
+			.returning({ id: instagramAutomations.id });
+		if (!claim || !automation.storageKeys) continue;
 		let keys: string[];
 		try {
 			const parsed: unknown = JSON.parse(automation.storageKeys);
@@ -76,16 +88,8 @@ export async function runInstagramAutomations(db: AppDb, store: MediaStore, now 
 		if (!videos.length && allVideos.length && automation.avoidRepeats) {
 			await db
 				.update(instagramAutomations)
-				.set({
-					runAt: nextOccurrence(automation.runAt, automation.intervalDays, now),
-					updatedAt: now
-				})
-				.where(
-					and(
-						eq(instagramAutomations.id, automation.id),
-						eq(instagramAutomations.runAt, automation.runAt)
-					)
-				);
+				.set({ updatedAt: now })
+				.where(eq(instagramAutomations.id, automation.id));
 			continue;
 		}
 		const photos = selectedMedia.filter((item) => !item.mime.startsWith('video/'));
@@ -196,15 +200,9 @@ export async function runInstagramAutomations(db: AppDb, store: MediaStore, now 
 				usedStorageKeys: automation.avoidRepeats
 					? JSON.stringify([...new Set([...usedKeys, ...videos.map((item) => item.storageKey)])])
 					: '[]',
-				runAt: nextOccurrence(automation.runAt, automation.intervalDays, now),
 				updatedAt: now
 			})
-			.where(
-				and(
-					eq(instagramAutomations.id, automation.id),
-					eq(instagramAutomations.runAt, automation.runAt)
-				)
-			);
+			.where(eq(instagramAutomations.id, automation.id));
 	}
 	return { generated };
 }
