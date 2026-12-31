@@ -35,9 +35,15 @@
 
 	async function upload(filesToUpload: FileList | null) {
 		if (!filesToUpload?.length) return;
+		const selected = Array.from(filesToUpload);
 		error = '';
 		uploading = true;
 		try {
+			const images = selected.filter((file) => !file.type.startsWith('video/'));
+			const videos = selected.filter((file) => file.type.startsWith('video/'));
+			if (videos.some((video) => video.type !== 'video/mp4')) {
+				throw new Error('A galeria aceita vídeos MP4. Nenhum arquivo foi enviado.');
+			}
 			const draftResponse = await fetch('/api/drafts', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
@@ -46,15 +52,28 @@
 			const draftResult = await draftResponse.json();
 			if (!draftResponse.ok)
 				throw new Error(draftResult.error || 'Não foi possível preparar o envio');
-			const form = new FormData();
-			for (const file of Array.from(filesToUpload)) form.append('files', file);
-			form.set('segmentIndex', '0');
-			const response = await fetch(`/api/drafts/${draftResult.draft.id}/media`, {
-				method: 'POST',
-				body: form
-			});
-			const result = await response.json();
-			if (!response.ok) throw new Error(result.error || 'Não foi possível enviar as mídias');
+			if (images.length) {
+				const form = new FormData();
+				for (const file of images) form.append('files', file);
+				form.set('segmentIndex', '0');
+				const response = await fetch(`/api/drafts/${draftResult.draft.id}/media`, {
+					method: 'POST',
+					body: form
+				});
+				const result = await response.json();
+				if (!response.ok) throw new Error(result.error || 'Não foi possível enviar as imagens');
+			}
+			for (const video of videos) {
+				const form = new FormData();
+				form.set('segmentIndex', String(videos.indexOf(video)));
+				form.append('files', video);
+				const response = await fetch(`/api/drafts/${draftResult.draft.id}/media`, {
+					method: 'POST',
+					body: form
+				});
+				const result = await response.json();
+				if (!response.ok) throw new Error(result.error || `Não foi possível enviar ${video.name}`);
+			}
 			next = null;
 			files = [];
 			await load(true);

@@ -1,7 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId, type AppDb } from '#lib/server/db/client.js';
-import { connections, draftMedia, drafts, publishTargets, users } from '#lib/server/db/schema.js';
+import {
+	connections,
+	draftMedia,
+	drafts,
+	instagramAutomations,
+	publishTargets,
+	users
+} from '#lib/server/db/schema.js';
 import { createTestDb, createTestMedia } from '#lib/server/db/test.js';
 import type { MediaStore } from '#lib/server/media.js';
 import { DELETE as draftDELETE } from '../src/routes/api/drafts/[id]/+server';
@@ -10,6 +17,7 @@ import {
 	POST as mediaPOST
 } from '../src/routes/api/drafts/[id]/media/+server';
 import { POST as reusePOST } from '../src/routes/api/drafts/[id]/media/reuse/+server';
+import { DELETE as mediaLibraryDELETE } from '../src/routes/api/media/[key]/+server';
 import { GET as libraryGET } from '../src/routes/api/media/+server';
 import { GET as foldersGET, POST as foldersPOST } from '../src/routes/api/media/folders/+server';
 
@@ -233,6 +241,46 @@ describe('your media', () => {
 			expect(
 				(await list()).body.items.map((i: { storageKey: string }) => i.storageKey)
 			).not.toContain(keyOf(20));
+		});
+
+		it('removes a deleted video from automation media without deactivating the automation', async () => {
+			const draftId = await addDraft();
+			const videoKey = keyOf(21, 'mp4');
+			const otherKey = keyOf(22, 'mp4');
+			await attach(draftId, videoKey, { at: 21_000, mime: 'video/mp4' });
+			const connectionId = newId();
+			await db.insert(connections).values({
+				id: connectionId,
+				userId,
+				platform: 'instagram',
+				credentialsEncrypted: 'enc',
+				metaJson: '{}',
+				status: 'active',
+				createdAt: new Date(),
+				updatedAt: new Date()
+			});
+			const automationId = newId();
+			await db.insert(instagramAutomations).values({
+				id: automationId,
+				userId,
+				connectionId,
+				name: 'Keeps running',
+				storageKeys: JSON.stringify([videoKey, otherKey]),
+				runAt: new Date(),
+				active: true,
+				createdAt: new Date(),
+				updatedAt: new Date()
+			});
+			const response = (await mediaLibraryDELETE({
+				params: { key: videoKey },
+				locals: localsFor()
+			} as never)) as Response;
+			expect(response.status).toBe(200);
+			const [automation] = await db
+				.select()
+				.from(instagramAutomations)
+				.where(eq(instagramAutomations.id, automationId));
+			expect(automation).toMatchObject({ active: true, storageKeys: JSON.stringify([otherKey]) });
 		});
 	});
 

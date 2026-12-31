@@ -84,21 +84,36 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 			.select({ id: instagramAutomations.id, storageKeys: instagramAutomations.storageKeys })
 			.from(instagramAutomations)
 			.where(eq(instagramAutomations.userId, user.id));
-		if (
-			automationRows.some((automation) => {
-				try {
-					return (JSON.parse(automation.storageKeys) as unknown[]).includes(key);
-				} catch {
-					return false;
-				}
-			})
-		)
-			return fail('This media is still used by an Instagram automation', 409);
+		const automationUpdates: Array<{ id: string; storageKeys: string }> = [];
+		for (const automation of automationRows) {
+			let keys: unknown[];
+			try {
+				const parsed: unknown = JSON.parse(automation.storageKeys);
+				keys = Array.isArray(parsed) ? parsed : [];
+			} catch {
+				continue;
+			}
+			if (keys.includes(key)) {
+				automationUpdates.push({
+					id: automation.id,
+					storageKeys: JSON.stringify(keys.filter((item) => item !== key))
+				});
+			}
+		}
+		const updatedAt = new Date();
 		for (const row of mediaRows) {
 			await locals.db.delete(draftMedia).where(eq(draftMedia.id, row.id));
 		}
 		const keys = await keysUsedOnlyBy(locals.db, [key], { mediaId: mediaRows[0].id });
 		await deleteMediaObjects(locals.media, keys);
+		for (const update of automationUpdates) {
+			await locals.db
+				.update(instagramAutomations)
+				.set({ storageKeys: update.storageKeys, updatedAt })
+				.where(
+					and(eq(instagramAutomations.id, update.id), eq(instagramAutomations.userId, user.id))
+				);
+		}
 		return ok({ ok: true });
 	} catch (err) {
 		return handleError(err);
