@@ -160,6 +160,15 @@ describe('your media', () => {
 			expect((await list('?folder=__unfiled', owner)).body.items).toHaveLength(0);
 			expect((await list('', owner)).body.items).toHaveLength(2);
 			expect((await folders(owner)).body.items).toHaveLength(2);
+			expect(await folderPost({ folderId: null, keys: [first] }, owner)).toMatchObject({
+				status: 200,
+				body: { moved: 1 }
+			});
+			expect(
+				(await list('?folder=__unfiled', owner)).body.items.map(
+					(item: { storageKey: string }) => item.storageKey
+				)
+			).toContain(first);
 			expect(await folderPost({ folderId, keys: [keyOf(999)] }, owner)).toMatchObject({
 				status: 404
 			});
